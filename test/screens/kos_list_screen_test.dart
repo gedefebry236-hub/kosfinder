@@ -10,6 +10,20 @@ import 'package:provider/provider.dart';
 
 class _FakeKosRepository implements KosRepository {
   Future<List<Kos>> Function()? onGetAllKos;
+  Future<List<Kos>> Function({
+    String? area,
+    int? maxPrice,
+    bool? wifi,
+    bool? ac,
+    bool? kmd,
+    bool? parkir,
+    bool? kasurLemari,
+    bool? fasilitasWifi,
+    bool? fasilitasAc,
+    bool? fasilitasKmd,
+    bool? fasilitasParkir,
+    bool? fasilitasKasurLemari,
+  })? onSearchKos;
 
   @override
   Future<List<Kos>> getAllKos() {
@@ -34,8 +48,58 @@ class _FakeKosRepository implements KosRepository {
     bool? fasilitasKmd,
     bool? fasilitasParkir,
     bool? fasilitasKasurLemari,
-  }) =>
-      getAllKos();
+  }) async {
+    final handler = onSearchKos;
+    if (handler != null) {
+      return handler(
+        area: area,
+        maxPrice: maxPrice,
+        wifi: wifi,
+        ac: ac,
+        kmd: kmd,
+        parkir: parkir,
+        kasurLemari: kasurLemari,
+        fasilitasWifi: fasilitasWifi,
+        fasilitasAc: fasilitasAc,
+        fasilitasKmd: fasilitasKmd,
+        fasilitasParkir: fasilitasParkir,
+        fasilitasKasurLemari: fasilitasKasurLemari,
+      );
+    }
+
+    final all = await getAllKos();
+    return all.where((kos) {
+      if (area != null && area.trim().isNotEmpty) {
+        if (!kos.alamat.toLowerCase().contains(area.trim().toLowerCase())) {
+          return false;
+        }
+      }
+      if (maxPrice != null && kos.harga > maxPrice) {
+        return false;
+      }
+      final needWifi = (wifi ?? fasilitasWifi) == true;
+      if (needWifi && !kos.fasilitasWifi) {
+        return false;
+      }
+      final needAc = (ac ?? fasilitasAc) == true;
+      if (needAc && !kos.fasilitasAc) {
+        return false;
+      }
+      final needKmd = (kmd ?? fasilitasKmd) == true;
+      if (needKmd && !kos.fasilitasKmd) {
+        return false;
+      }
+      final needParkir = (parkir ?? fasilitasParkir) == true;
+      if (needParkir && !kos.fasilitasParkir) {
+        return false;
+      }
+      final needKasurLemari = (kasurLemari ?? fasilitasKasurLemari) == true;
+      if (needKasurLemari && !kos.fasilitasKasurLemari) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
 }
 
 Kos _sampleKos({
@@ -46,6 +110,11 @@ Kos _sampleKos({
   required String tipe,
   required int jumlahKamar,
   String noHp = '081234567890',
+  bool fasilitasWifi = false,
+  bool fasilitasAc = false,
+  bool fasilitasKmd = false,
+  bool fasilitasParkir = false,
+  bool fasilitasKasurLemari = false,
 }) {
   final now = DateTime.utc(2026, 11, 28, 10);
   return Kos(
@@ -57,6 +126,11 @@ Kos _sampleKos({
     tipe: tipe,
     jumlahKamar: jumlahKamar,
     noHp: noHp,
+    fasilitasWifi: fasilitasWifi,
+    fasilitasAc: fasilitasAc,
+    fasilitasKmd: fasilitasKmd,
+    fasilitasParkir: fasilitasParkir,
+    fasilitasKasurLemari: fasilitasKasurLemari,
     createdAt: now,
     updatedAt: now,
   );
@@ -203,6 +277,273 @@ void main() {
 
       await tester.tap(find.text('Kos Kenanga'));
       expect(tappedKos?.id, 'kos-1');
+    });
+
+    testWidgets('pencarian area memfilter daftar kos secara case-insensitive (US02-AC1)',
+        (tester) async {
+      final repository = _FakeKosRepository()
+        ..onGetAllKos = () async => [
+              _sampleKos(
+                id: 'kos-1',
+                nama: 'Kos Singaraja Indah',
+                alamat: 'Singaraja',
+                harga: 700000,
+                tipe: 'Campur',
+                jumlahKamar: 2,
+              ),
+              _sampleKos(
+                id: 'kos-2',
+                nama: 'Kos Denpasar Asri',
+                alamat: 'Denpasar',
+                harga: 1000000,
+                tipe: 'Putri',
+                jumlahKamar: 1,
+              ),
+            ];
+      final provider = KosListProvider(repository: repository);
+
+      await tester.pumpWidget(_buildTestApp(provider));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kos Singaraja Indah'), findsOneWidget);
+      expect(find.text('Kos Denpasar Asri'), findsOneWidget);
+
+      // Ketik 'singaraja' huruf kecil
+      await tester.enterText(find.byKey(const Key('searchField')), 'singaraja');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kos Singaraja Indah'), findsOneWidget);
+      expect(find.text('Kos Denpasar Asri'), findsNothing);
+
+      // Hapus pencarian melalui tombol clear
+      await tester.tap(find.byIcon(Icons.clear));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kos Singaraja Indah'), findsOneWidget);
+      expect(find.text('Kos Denpasar Asri'), findsOneWidget);
+    });
+
+    testWidgets('pencarian area tidak ada hasil menampilkan "Kos tidak ditemukan" (US02-AC2)',
+        (tester) async {
+      final repository = _FakeKosRepository()
+        ..onGetAllKos = () async => [
+              _sampleKos(
+                id: 'kos-1',
+                nama: 'Kos Singaraja',
+                alamat: 'Singaraja',
+                harga: 700000,
+                tipe: 'Campur',
+                jumlahKamar: 2,
+              ),
+            ];
+      final provider = KosListProvider(repository: repository);
+
+      await tester.pumpWidget(_buildTestApp(provider));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('searchField')), 'Kuta');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kos tidak ditemukan'), findsOneWidget);
+      expect(find.text('Belum ada kos tersedia'), findsNothing);
+    });
+
+    testWidgets(
+        'filter harga maks dan fasilitas memfilter daftar kos dengan benar (US03-AC1)',
+        (tester) async {
+      final repository = _FakeKosRepository()
+        ..onGetAllKos = () async => [
+              _sampleKos(
+                id: 'kos-1',
+                nama: 'Kos Budget WiFi',
+                alamat: 'Singaraja',
+                harga: 750000,
+                tipe: 'Campur',
+                jumlahKamar: 2,
+                fasilitasWifi: true,
+              ),
+              _sampleKos(
+                id: 'kos-2',
+                nama: 'Kos Mahal WiFi',
+                alamat: 'Singaraja',
+                harga: 950000,
+                tipe: 'Campur',
+                jumlahKamar: 1,
+                fasilitasWifi: true,
+              ),
+              _sampleKos(
+                id: 'kos-3',
+                nama: 'Kos Budget Tanpa WiFi',
+                alamat: 'Singaraja',
+                harga: 600000,
+                tipe: 'Putra',
+                jumlahKamar: 3,
+                fasilitasWifi: false,
+              ),
+            ];
+      final provider = KosListProvider(repository: repository);
+
+      await tester.pumpWidget(_buildTestApp(provider));
+      await tester.pumpAndSettle();
+
+      // Buka bottom sheet filter
+      await tester.tap(find.byKey(const Key('filterButton')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Filter Kos'), findsOneWidget);
+
+      // Isi harga maksimal 800000 dan centang WiFi
+      await tester.enterText(find.byKey(const Key('maxPriceField')), '800000');
+      await tester.tap(find.text('WiFi'));
+      await tester.tap(find.text('Terapkan'));
+      await tester.pumpAndSettle();
+
+      // Hanya kos dengan harga <= 800.000 dan memiliki WiFi yang tampil
+      expect(find.text('Kos Budget WiFi'), findsOneWidget);
+      expect(find.text('Kos Mahal WiFi'), findsNothing);
+      expect(find.text('Kos Budget Tanpa WiFi'), findsNothing);
+    });
+
+    testWidgets(
+        'filter ketat tidak ada hasil menampilkan "Kos tidak ditemukan" (US03-AC2)',
+        (tester) async {
+      final repository = _FakeKosRepository()
+        ..onGetAllKos = () async => [
+              _sampleKos(
+                id: 'kos-1',
+                nama: 'Kos Sederhana',
+                alamat: 'Singaraja',
+                harga: 600000,
+                tipe: 'Putri',
+                jumlahKamar: 1,
+                fasilitasWifi: false,
+                fasilitasAc: false,
+              ),
+            ];
+      final provider = KosListProvider(repository: repository);
+
+      await tester.pumpWidget(_buildTestApp(provider));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('filterButton')));
+      await tester.pumpAndSettle();
+
+      // Centang AC padahal tidak ada yang punya AC
+      await tester.tap(find.text('AC'));
+      await tester.tap(find.text('Terapkan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kos tidak ditemukan'), findsOneWidget);
+    });
+
+    testWidgets(
+        'kombinasi pencarian area dan filter fasilitas menggunakan logika AND (US03-AC3)',
+        (tester) async {
+      final repository = _FakeKosRepository()
+        ..onGetAllKos = () async => [
+              _sampleKos(
+                id: 'kos-1',
+                nama: 'Kos Singaraja Lengkap',
+                alamat: 'Singaraja',
+                harga: 900000,
+                tipe: 'Campur',
+                jumlahKamar: 2,
+                fasilitasWifi: true,
+                fasilitasAc: true,
+              ),
+              _sampleKos(
+                id: 'kos-2',
+                nama: 'Kos Singaraja Hanya WiFi',
+                alamat: 'Singaraja',
+                harga: 700000,
+                tipe: 'Putri',
+                jumlahKamar: 1,
+                fasilitasWifi: true,
+                fasilitasAc: false,
+              ),
+              _sampleKos(
+                id: 'kos-3',
+                nama: 'Kos Denpasar Lengkap',
+                alamat: 'Denpasar',
+                harga: 1200000,
+                tipe: 'Campur',
+                jumlahKamar: 3,
+                fasilitasWifi: true,
+                fasilitasAc: true,
+              ),
+            ];
+      final provider = KosListProvider(repository: repository);
+
+      await tester.pumpWidget(_buildTestApp(provider));
+      await tester.pumpAndSettle();
+
+      // Ketik 'Singaraja'
+      await tester.enterText(find.byKey(const Key('searchField')), 'Singaraja');
+      await tester.pumpAndSettle();
+
+      // Buka filter, centang WiFi dan AC
+      await tester.tap(find.byKey(const Key('filterButton')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('WiFi'));
+      await tester.tap(find.text('AC'));
+      await tester.tap(find.text('Terapkan'));
+      await tester.pumpAndSettle();
+
+      // Hanya Kos Singaraja Lengkap yang memenuhi area Singaraja AND WiFi AND AC
+      expect(find.text('Kos Singaraja Lengkap'), findsOneWidget);
+      expect(find.text('Kos Singaraja Hanya WiFi'), findsNothing);
+      expect(find.text('Kos Denpasar Lengkap'), findsNothing);
+    });
+
+    testWidgets('tombol Reset pada filter menghapus filter dan memuat kembali semua data',
+        (tester) async {
+      final repository = _FakeKosRepository()
+        ..onGetAllKos = () async => [
+              _sampleKos(
+                id: 'kos-1',
+                nama: 'Kos 1',
+                alamat: 'Singaraja',
+                harga: 500000,
+                tipe: 'Putri',
+                jumlahKamar: 1,
+                fasilitasWifi: true,
+              ),
+              _sampleKos(
+                id: 'kos-2',
+                nama: 'Kos 2',
+                alamat: 'Singaraja',
+                harga: 1000000,
+                tipe: 'Putra',
+                jumlahKamar: 2,
+                fasilitasWifi: false,
+              ),
+            ];
+      final provider = KosListProvider(repository: repository);
+
+      await tester.pumpWidget(_buildTestApp(provider));
+      await tester.pumpAndSettle();
+
+      // Buka filter dan set harga maks 600.000
+      await tester.tap(find.byKey(const Key('filterButton')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('maxPriceField')), '600000');
+      await tester.tap(find.text('Terapkan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kos 1'), findsOneWidget);
+      expect(find.text('Kos 2'), findsNothing);
+
+      // Buka kembali filter lalu tap Reset
+      await tester.tap(find.byKey(const Key('filterButton')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kos 1'), findsOneWidget);
+      expect(find.text('Kos 2'), findsOneWidget);
     });
   });
 }
