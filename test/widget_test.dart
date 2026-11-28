@@ -15,7 +15,21 @@ class _FakeKosRepository implements KosRepository {
   Future<List<Kos>> getAllKos() async => items;
 
   @override
-  Future<List<Kos>> searchKos({String? area}) => getAllKos();
+  Future<List<Kos>> searchKos({
+    String? area,
+    int? maxPrice,
+    bool? wifi,
+    bool? ac,
+    bool? kmd,
+    bool? parkir,
+    bool? kasurLemari,
+    bool? fasilitasWifi,
+    bool? fasilitasAc,
+    bool? fasilitasKmd,
+    bool? fasilitasParkir,
+    bool? fasilitasKasurLemari,
+  }) =>
+      getAllKos();
 }
 
 Kos _sampleKos() {
