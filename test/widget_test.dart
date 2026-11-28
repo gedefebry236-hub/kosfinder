@@ -1,30 +1,88 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:kosfinder/main.dart';
+import 'package:kosfinder/models/kos.dart';
+import 'package:kosfinder/repositories/kos_repository.dart';
+import 'package:kosfinder/screens/about_screen.dart';
+import 'package:kosfinder/screens/kos_detail_screen.dart';
+import 'package:kosfinder/screens/kos_list_screen.dart';
+
+class _FakeKosRepository implements KosRepository {
+  _FakeKosRepository(this.items);
+
+  final List<Kos> items;
+
+  @override
+  Future<List<Kos>> getAllKos() async => items;
+}
+
+Kos _sampleKos() {
+  final now = DateTime.utc(2026, 11, 28, 10);
+  return Kos(
+    id: 'kos-1',
+    userId: 'user-1',
+    nama: 'Kos Mawar',
+    alamat: 'Singaraja',
+    harga: 750000,
+    tipe: 'Putri',
+    fasilitasWifi: true,
+    jumlahKamar: 2,
+    noHp: '081234567890',
+    deskripsi: 'Dekat kampus',
+    createdAt: now,
+    updatedAt: now,
+  );
+}
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('KosFinderApp routing', () {
+    testWidgets('rute awal "/" menampilkan KosListScreen dan tap item ke "/detail"',
+        (tester) async {
+      final kos = _sampleKos();
+      final repository = _FakeKosRepository([kos]);
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+      await tester.pumpWidget(KosFinderApp(kosRepository: repository));
+      await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+      expect(find.byType(KosListScreen), findsOneWidget);
+      expect(find.text('Kos Mawar'), findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+      await tester.tap(find.text('Kos Mawar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(KosDetailScreen), findsOneWidget);
+      expect(find.text('Detail Kos'), findsOneWidget);
+      expect(find.text('081234567890'), findsOneWidget);
+    });
+
+    testWidgets('rute "/about" menampilkan AboutScreen', (tester) async {
+      final repository = _FakeKosRepository(const []);
+
+      await tester.pumpWidget(
+        KosFinderApp(
+          kosRepository: repository,
+          initialRoute: '/about',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AboutScreen), findsOneWidget);
+      expect(find.text('Gede Febri Andrian'), findsOneWidget);
+      expect(find.text('2415051009'), findsOneWidget);
+    });
+
+    testWidgets('rute "/detail" tanpa argumen Kos menampilkan pesan fallback',
+        (tester) async {
+      final repository = _FakeKosRepository(const []);
+
+      await tester.pumpWidget(
+        KosFinderApp(
+          kosRepository: repository,
+          initialRoute: '/detail',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Data kos tidak ditemukan.'), findsOneWidget);
+    });
   });
 }
