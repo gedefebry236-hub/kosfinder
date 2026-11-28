@@ -13,6 +13,9 @@ class _FakeKosRepository implements KosRepository {
 
   @override
   Future<List<Kos>> getAllKos() async => items;
+
+  @override
+  Future<List<Kos>> searchKos({String? area}) => getAllKos();
 }
 
 Kos _sampleKos() {

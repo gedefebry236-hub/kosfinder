@@ -7,6 +7,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class _QueryRecorder {
   String? lastTable;
   String? lastColumns;
+  String? lastIlikeColumn;
+  String? lastIlikePattern;
   String? lastOrderColumn;
   bool? lastOrderAscending;
 }
@@ -51,6 +53,13 @@ class _FakePostgrestFilterBuilder
   final _QueryRecorder _recorder;
 
   @override
+  PostgrestFilterBuilder<PostgrestList> ilike(String column, String pattern) {
+    _recorder.lastIlikeColumn = column;
+    _recorder.lastIlikePattern = pattern;
+    return this;
+  }
+
+  @override
   PostgrestTransformBuilder<PostgrestList> order(
     String column, {
     bool ascending = false,
@@ -59,7 +68,19 @@ class _FakePostgrestFilterBuilder
   }) {
     _recorder.lastOrderColumn = column;
     _recorder.lastOrderAscending = ascending;
-    return _FakePostgrestTransformBuilder(_resultFuture());
+    return _FakePostgrestTransformBuilder(() async {
+      final rows = await _resultFuture();
+      final ilikeColumn = _recorder.lastIlikeColumn;
+      final ilikePattern = _recorder.lastIlikePattern;
+      if (ilikeColumn != null && ilikePattern != null) {
+        final keyword = ilikePattern.replaceAll('%', '').toLowerCase();
+        return rows.where((row) {
+          final value = row[ilikeColumn]?.toString().toLowerCase() ?? '';
+          return value.contains(keyword);
+        }).toList();
+      }
+      return rows;
+    }());
   }
 
   @override
@@ -108,13 +129,14 @@ Map<String, dynamic> _sampleKosRow({
   required String id,
   required String nama,
   required String createdAt,
+  String alamat = 'Singaraja',
   int jumlahKamar = 2,
 }) {
   return <String, dynamic>{
     'id': id,
     'user_id': 'user-1',
     'nama': nama,
-    'alamat': 'Singaraja',
+    'alamat': alamat,
     'harga': 750000,
     'tipe': 'Putri',
     'fasilitas_wifi': true,
@@ -197,6 +219,95 @@ void main() {
         repository.getAllKos(),
         throwsA(isA<PostgrestException>()),
       );
+    });
+  });
+
+  group('KosRepository.searchKos pencarian area', () {
+    test('query "singaraja" mengembalikan kos dengan area "Singaraja"',
+        () async {
+      final rows = <Map<String, dynamic>>[
+        _sampleKosRow(
+          id: 'kos-1',
+          nama: 'Kos Buleleng',
+          alamat: 'Singaraja',
+          createdAt: '2026-11-28T10:00:00.000Z',
+        ),
+        _sampleKosRow(
+          id: 'kos-2',
+          nama: 'Kos Renon',
+          alamat: 'Denpasar',
+          createdAt: '2026-11-27T10:00:00.000Z',
+        ),
+      ];
+
+      final recorder = _QueryRecorder();
+      final filterBuilder =
+          _FakePostgrestFilterBuilder(() async => rows, recorder);
+      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
+      final client = _FakeSupabaseClient(queryBuilder, recorder);
+      final repository = KosRepository(client: client);
+
+      final result = await repository.searchKos(area: 'singaraja');
+
+      expect(recorder.lastTable, 'kos');
+      expect(recorder.lastColumns, '*');
+      expect(recorder.lastIlikeColumn, 'alamat');
+      expect(recorder.lastIlikePattern, '%singaraja%');
+      expect(recorder.lastOrderColumn, 'created_at');
+      expect(recorder.lastOrderAscending, isFalse);
+
+      expect(result, hasLength(1));
+      expect(result.first.id, 'kos-1');
+      expect(result.first.alamat, 'Singaraja');
+    });
+
+    test('mengembalikan list kosong jika area tidak cocok', () async {
+      final rows = <Map<String, dynamic>>[
+        _sampleKosRow(
+          id: 'kos-1',
+          nama: 'Kos Buleleng',
+          alamat: 'Singaraja',
+          createdAt: '2026-11-28T10:00:00.000Z',
+        ),
+      ];
+
+      final recorder = _QueryRecorder();
+      final filterBuilder =
+          _FakePostgrestFilterBuilder(() async => rows, recorder);
+      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
+      final client = _FakeSupabaseClient(queryBuilder, recorder);
+      final repository = KosRepository(client: client);
+
+      final result = await repository.searchKos(area: 'ubud');
+
+      expect(recorder.lastIlikeColumn, 'alamat');
+      expect(recorder.lastIlikePattern, '%ubud%');
+      expect(result, isEmpty);
+    });
+
+    test('mengabaikan filter ilike jika area kosong atau hanya spasi',
+        () async {
+      final rows = <Map<String, dynamic>>[
+        _sampleKosRow(
+          id: 'kos-1',
+          nama: 'Kos Buleleng',
+          alamat: 'Singaraja',
+          createdAt: '2026-11-28T10:00:00.000Z',
+        ),
+      ];
+
+      final recorder = _QueryRecorder();
+      final filterBuilder =
+          _FakePostgrestFilterBuilder(() async => rows, recorder);
+      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
+      final client = _FakeSupabaseClient(queryBuilder, recorder);
+      final repository = KosRepository(client: client);
+
+      final result = await repository.searchKos(area: '   ');
+
+      expect(recorder.lastIlikeColumn, isNull);
+      expect(recorder.lastIlikePattern, isNull);
+      expect(result, hasLength(1));
     });
   });
 }
