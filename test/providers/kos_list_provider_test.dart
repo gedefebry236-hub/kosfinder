@@ -82,6 +82,50 @@ class _FakeKosRepository implements KosRepository {
     }
     return getAllKos();
   }
+
+  @override
+  Future<List<Kos>> getMyKos(String userId) async => const [];
+
+  @override
+  Future<Kos> insertKos({
+    required String userId,
+    required String nama,
+    required String alamat,
+    required int harga,
+    required String tipe,
+    required int jumlahKamar,
+    required String noHp,
+    String? deskripsi,
+    bool fasilitasWifi = false,
+    bool fasilitasAc = false,
+    bool fasilitasKmd = false,
+    bool fasilitasParkir = false,
+    bool fasilitasKasurLemari = false,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<Kos> updateKos({
+    required String id,
+    required String nama,
+    required String alamat,
+    required int harga,
+    required String tipe,
+    required int jumlahKamar,
+    required String noHp,
+    String? deskripsi,
+    bool fasilitasWifi = false,
+    bool fasilitasAc = false,
+    bool fasilitasKmd = false,
+    bool fasilitasParkir = false,
+    bool fasilitasKasurLemari = false,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<void> deleteKos(String id) async {}
 }
 
 Kos _sampleKos({
@@ -224,7 +268,8 @@ void main() {
       expect(provider.items.first.nama, 'Kos Melati');
     });
 
-    test('fetchKos dengan parameter pencarian area meneruskan query dan mengupdate state (US02)',
+    test(
+        'fetchKos dengan parameter pencarian area meneruskan query dan mengupdate state (US02)',
         () async {
       final repository = _FakeKosRepository()
         ..onSearchKos = ({
@@ -474,7 +519,8 @@ void main() {
       expect(provider.items.first.id, 'kos-2');
     });
 
-    test('clearFilters menghapus filter harga & fasilitas tapi mempertahankan area',
+    test(
+        'clearFilters menghapus filter harga & fasilitas tapi mempertahankan area',
         () async {
       final repository = _FakeKosRepository();
       final provider = KosListProvider(repository: repository);
@@ -497,7 +543,8 @@ void main() {
       expect(repository.lastSearchParams?['wifi'], isNull);
     });
 
-    test('clearSearch menghapus area tapi mempertahankan filter harga & fasilitas',
+    test(
+        'clearSearch menghapus area tapi mempertahankan filter harga & fasilitas',
         () async {
       final repository = _FakeKosRepository();
       final provider = KosListProvider(repository: repository);

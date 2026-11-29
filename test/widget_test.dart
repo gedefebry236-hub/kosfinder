@@ -38,6 +38,50 @@ class _FakeKosRepository implements KosRepository {
     bool? fasilitasKasurLemari,
   }) =>
       getAllKos();
+
+  @override
+  Future<List<Kos>> getMyKos(String userId) async => const [];
+
+  @override
+  Future<Kos> insertKos({
+    required String userId,
+    required String nama,
+    required String alamat,
+    required int harga,
+    required String tipe,
+    required int jumlahKamar,
+    required String noHp,
+    String? deskripsi,
+    bool fasilitasWifi = false,
+    bool fasilitasAc = false,
+    bool fasilitasKmd = false,
+    bool fasilitasParkir = false,
+    bool fasilitasKasurLemari = false,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<Kos> updateKos({
+    required String id,
+    required String nama,
+    required String alamat,
+    required int harga,
+    required String tipe,
+    required int jumlahKamar,
+    required String noHp,
+    String? deskripsi,
+    bool fasilitasWifi = false,
+    bool fasilitasAc = false,
+    bool fasilitasKmd = false,
+    bool fasilitasParkir = false,
+    bool fasilitasKasurLemari = false,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<void> deleteKos(String id) async {}
 }
 
 class _FakeAuthRepository implements AuthRepository {
@@ -259,7 +303,8 @@ void main() {
       expect(find.text('Daftar Kos Pemilik'), findsNothing);
     });
 
-    testWidgets('navigasi pushNamed ke "/my-kos" tanpa login diarahkan ke LoginScreen',
+    testWidgets(
+        'navigasi pushNamed ke "/my-kos" tanpa login diarahkan ke LoginScreen',
         (tester) async {
       final authRepo = _FakeAuthRepository();
 

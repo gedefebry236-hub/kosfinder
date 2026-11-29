@@ -1,10 +1,14 @@
+// ignore_for_file: prefer_initializing_formals
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/kos.dart';
 
 /// Repository untuk mengakses data tabel `kos` di Supabase.
 class KosRepository {
-  KosRepository({this._client});
+  
+  KosRepository({
+    SupabaseClient? client,
+  }) : _client = client;
 
   final SupabaseClient? _client;
 
@@ -14,17 +18,6 @@ class KosRepository {
   Future<List<Kos>> getAllKos() => searchKos();
 
   /// Mengambil daftar kos, diurutkan dari yang paling baru (`created_at` desc).
-  ///
-  /// Parameter pencarian & filter:
-  /// - [area]: Jika diisi, memfilter kolom `alamat` secara case-insensitive (`ilike`).
-  /// - [maxPrice]: Jika diisi, memfilter kolom `harga` <= [maxPrice] (`lte`).
-  /// - [wifi] / [fasilitasWifi]: Jika `true`, memfilter `fasilitas_wifi` = `true`.
-  /// - [ac] / [fasilitasAc]: Jika `true`, memfilter `fasilitas_ac` = `true`.
-  /// - [kmd] / [fasilitasKmd]: Jika `true`, memfilter `fasilitas_kmd` = `true`.
-  /// - [parkir] / [fasilitasParkir]: Jika `true`, memfilter `fasilitas_parkir` = `true`.
-  /// - [kasurLemari] / [fasilitasKasurLemari]: Jika `true`, memfilter `fasilitas_kasur_lemari` = `true`.
-  ///
-  /// Semua kondisi yang aktif digabungkan dengan logika AND.
   Future<List<Kos>> searchKos({
     String? area,
     int? maxPrice,
@@ -73,5 +66,101 @@ class KosRepository {
     final rows = await query.order('created_at', ascending: false);
 
     return rows.map(Kos.fromJson).toList();
+  }
+
+  /// Mengambil daftar kos milik pemilik tertentu berdasarkan [userId],
+  /// diurutkan dari yang paling baru (`created_at` desc).
+  Future<List<Kos>> getMyKos(String userId) async {
+    final rows = await _supabase
+        .from('kos')
+        .select()
+        .eq('user_id', userId)
+        .order('created_at', ascending: false);
+
+    return rows.map(Kos.fromJson).toList();
+  }
+
+  /// Menyimpan kos baru ke database dan mengembalikan objek [Kos] yang
+  /// telah disimpan (termasuk `id`, `created_at`, `updated_at` dari server).
+  Future<Kos> insertKos({
+    required String userId,
+    required String nama,
+    required String alamat,
+    required int harga,
+    required String tipe,
+    required int jumlahKamar,
+    required String noHp,
+    String? deskripsi,
+    bool fasilitasWifi = false,
+    bool fasilitasAc = false,
+    bool fasilitasKmd = false,
+    bool fasilitasParkir = false,
+    bool fasilitasKasurLemari = false,
+  }) async {
+    final data = <String, dynamic>{
+      'user_id': userId,
+      'nama': nama,
+      'alamat': alamat,
+      'harga': harga,
+      'tipe': tipe,
+      'jumlah_kamar': jumlahKamar,
+      'no_hp': noHp,
+      'deskripsi': deskripsi,
+      'fasilitas_wifi': fasilitasWifi,
+      'fasilitas_ac': fasilitasAc,
+      'fasilitas_kmd': fasilitasKmd,
+      'fasilitas_parkir': fasilitasParkir,
+      'fasilitas_kasur_lemari': fasilitasKasurLemari,
+    };
+
+    final row = await _supabase.from('kos').insert(data).select().single();
+
+    return Kos.fromJson(row);
+  }
+
+  /// Memperbarui data kos yang sudah ada berdasarkan [id].
+  Future<Kos> updateKos({
+    required String id,
+    required String nama,
+    required String alamat,
+    required int harga,
+    required String tipe,
+    required int jumlahKamar,
+    required String noHp,
+    String? deskripsi,
+    bool fasilitasWifi = false,
+    bool fasilitasAc = false,
+    bool fasilitasKmd = false,
+    bool fasilitasParkir = false,
+    bool fasilitasKasurLemari = false,
+  }) async {
+    final data = <String, dynamic>{
+      'nama': nama,
+      'alamat': alamat,
+      'harga': harga,
+      'tipe': tipe,
+      'jumlah_kamar': jumlahKamar,
+      'no_hp': noHp,
+      'deskripsi': deskripsi,
+      'fasilitas_wifi': fasilitasWifi,
+      'fasilitas_ac': fasilitasAc,
+      'fasilitas_kmd': fasilitasKmd,
+      'fasilitas_parkir': fasilitasParkir,
+      'fasilitas_kasur_lemari': fasilitasKasurLemari,
+    };
+
+    final row = await _supabase
+        .from('kos')
+        .update(data)
+        .eq('id', id)
+        .select()
+        .single();
+
+    return Kos.fromJson(row);
+  }
+
+  /// Menghapus kos berdasarkan [id].
+  Future<void> deleteKos(String id) async {
+    await _supabase.from('kos').delete().eq('id', id);
   }
 }

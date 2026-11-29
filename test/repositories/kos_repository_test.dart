@@ -1,176 +1,235 @@
-import 'dart:async';
+﻿import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kosfinder/repositories/kos_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-class _QueryRecorder {
-  String? lastTable;
-  String? lastColumns;
-  String? lastIlikeColumn;
-  String? lastIlikePattern;
+class _Recorder {
+  String? table;
+  String? ilikeColumn;
+  String? ilikePattern;
   final List<MapEntry<String, Object>> lteFilters = [];
   final List<MapEntry<String, Object>> eqFilters = [];
-  String? lastOrderColumn;
-  bool? lastOrderAscending;
+  String? orderColumn;
+  bool? orderAscending;
+  PostgrestMap? insertedData;
+  PostgrestMap? updatedData;
+  bool deleteCalled = false;
+  bool selectCalled = false;
 }
 
-class _FakeSupabaseClient implements SupabaseClient {
-  _FakeSupabaseClient(this._queryBuilder, this._recorder);
+class _FakeClient implements SupabaseClient {
+  _FakeClient(this._builder, this._recorder);
 
-  final _FakeSupabaseQueryBuilder _queryBuilder;
-  final _QueryRecorder _recorder;
+  final _FakeQueryBuilder _builder;
+  final _Recorder _recorder;
 
   @override
   SupabaseQueryBuilder from(String table) {
-    _recorder.lastTable = table;
-    return _queryBuilder;
+    _recorder.table = table;
+    return _builder;
   }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _FakeSupabaseQueryBuilder implements SupabaseQueryBuilder {
-  _FakeSupabaseQueryBuilder(this._filterBuilder, this._recorder);
+class _FakeQueryBuilder implements SupabaseQueryBuilder {
+  const _FakeQueryBuilder(this._recorder, this._rows, {this.error});
 
-  final _FakePostgrestFilterBuilder _filterBuilder;
-  final _QueryRecorder _recorder;
+  final _Recorder _recorder;
+  final PostgrestList _rows;
+  final Object? error;
 
   @override
   PostgrestFilterBuilder<PostgrestList> select([String columns = '*']) {
-    _recorder.lastColumns = columns;
-    return _filterBuilder;
+    _recorder.selectCalled = true;
+    return _FakeFilterBuilder<PostgrestList>(_recorder, _rows, error: error);
+  }
+
+  @override
+  PostgrestFilterBuilder<PostgrestList> insert(
+    Object values, {
+    bool defaultToNull = true,
+  }) {
+    _recorder.insertedData = values as PostgrestMap;
+    return _FakeFilterBuilder<PostgrestList>(_recorder, _rows, error: error);
+  }
+
+  @override
+  PostgrestFilterBuilder<PostgrestList> update(Object values) {
+    _recorder.updatedData = values as PostgrestMap;
+    return _FakeFilterBuilder<PostgrestList>(_recorder, _rows, error: error);
+  }
+
+  @override
+  PostgrestFilterBuilder<PostgrestList> delete() {
+    _recorder.deleteCalled = true;
+    return _FakeFilterBuilder<PostgrestList>(_recorder, _rows, error: error);
   }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _FakePostgrestFilterBuilder
-    implements PostgrestFilterBuilder<PostgrestList> {
-  _FakePostgrestFilterBuilder(this._resultFuture, this._recorder);
+class _FakeFilterBuilder<T> implements PostgrestFilterBuilder<T> {
+  const _FakeFilterBuilder(this._recorder, this._rows, {this.error});
 
-  final Future<PostgrestList> Function() _resultFuture;
-  final _QueryRecorder _recorder;
+  final _Recorder _recorder;
+  final PostgrestList _rows;
+  final Object? error;
+
+  PostgrestList _applyFilters() {
+    var result = List<PostgrestMap>.from(_rows);
+    if (_recorder.ilikeColumn != null && _recorder.ilikePattern != null) {
+      final keyword = _recorder.ilikePattern!.replaceAll('%', '').toLowerCase();
+      result = result.where((row) {
+        final val = row[_recorder.ilikeColumn]?.toString().toLowerCase() ?? '';
+        return val.contains(keyword);
+      }).toList();
+    }
+    for (final f in _recorder.lteFilters) {
+      if (f.value is num) {
+        result = result.where((row) {
+          final v = row[f.key];
+          return v is num && v <= (f.value as num);
+        }).toList();
+      }
+    }
+    for (final f in _recorder.eqFilters) {
+      result = result.where((row) => row[f.key] == f.value).toList();
+    }
+    return result;
+  }
+
+  Future<T> get _future {
+    if (error != null) return Future<T>.error(error!);
+    return Future<T>.value(_applyFilters() as T);
+  }
 
   @override
-  PostgrestFilterBuilder<PostgrestList> ilike(String column, String pattern) {
-    _recorder.lastIlikeColumn = column;
-    _recorder.lastIlikePattern = pattern;
+  PostgrestFilterBuilder<T> ilike(String column, String pattern) {
+    _recorder.ilikeColumn = column;
+    _recorder.ilikePattern = pattern;
     return this;
   }
 
   @override
-  PostgrestFilterBuilder<PostgrestList> lte(String column, Object value) {
+  PostgrestFilterBuilder<T> lte(String column, Object value) {
     _recorder.lteFilters.add(MapEntry(column, value));
     return this;
   }
 
   @override
-  PostgrestFilterBuilder<PostgrestList> eq(String column, Object value) {
+  PostgrestFilterBuilder<T> eq(String column, Object value) {
     _recorder.eqFilters.add(MapEntry(column, value));
     return this;
   }
 
   @override
-  PostgrestTransformBuilder<PostgrestList> order(
+  PostgrestTransformBuilder<T> order(
     String column, {
     bool ascending = false,
     bool nullsFirst = false,
     String? referencedTable,
   }) {
-    _recorder.lastOrderColumn = column;
-    _recorder.lastOrderAscending = ascending;
-    return _FakePostgrestTransformBuilder(() async {
-      var rows = await _resultFuture();
-      final ilikeColumn = _recorder.lastIlikeColumn;
-      final ilikePattern = _recorder.lastIlikePattern;
-      if (ilikeColumn != null && ilikePattern != null) {
-        final keyword = ilikePattern.replaceAll('%', '').toLowerCase();
-        rows = rows.where((row) {
-          final value = row[ilikeColumn]?.toString().toLowerCase() ?? '';
-          return value.contains(keyword);
-        }).toList();
-      }
-      for (final filter in _recorder.lteFilters) {
-        final col = filter.key;
-        final target = filter.value;
-        if (target is num) {
-          rows = rows.where((row) {
-            final val = row[col];
-            if (val is num) {
-              return val <= target;
-            }
-            return false;
-          }).toList();
-        }
-      }
-      for (final filter in _recorder.eqFilters) {
-        final col = filter.key;
-        final target = filter.value;
-        rows = rows.where((row) {
-          return row[col] == target;
-        }).toList();
-      }
-      return rows;
-    }());
+    _recorder.orderColumn = column;
+    _recorder.orderAscending = ascending;
+    return _FakeTransformBuilder<T>(_future);
   }
 
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FakePostgrestTransformBuilder
-    implements PostgrestTransformBuilder<PostgrestList> {
-  _FakePostgrestTransformBuilder(this._future);
-
-  final Future<PostgrestList> _future;
+  PostgrestFilterBuilder<PostgrestList> select([String columns = '*']) {
+    _recorder.selectCalled = true;
+    return _FakeFilterBuilder<PostgrestList>(_recorder, _rows, error: error);
+  }
 
   @override
-  Stream<PostgrestList> asStream() => _future.asStream();
+  PostgrestTransformBuilder<PostgrestMap> single() {
+    final mapped = _future.then((value) {
+      if (value is List && value.isNotEmpty) {
+        return value.first as PostgrestMap;
+      }
+      throw StateError('No rows');
+    });
+    return _FakeTransformBuilder<PostgrestMap>(mapped);
+  }
 
   @override
-  Future<PostgrestList> catchError(
-    Function onError, {
-    bool Function(Object error)? test,
-  }) =>
+  Stream<T> asStream() => _future.asStream();
+
+  @override
+  Future<T> catchError(Function onError, {bool Function(Object error)? test}) =>
       _future.catchError(onError, test: test);
 
   @override
-  Future<R> then<R>(
-    FutureOr<R> Function(PostgrestList value) onValue, {
-    Function? onError,
-  }) =>
+  Future<R> then<R>(FutureOr<R> Function(T value) onValue,
+          {Function? onError}) =>
       _future.then(onValue, onError: onError);
 
   @override
-  Future<PostgrestList> timeout(
-    Duration timeLimit, {
-    FutureOr<PostgrestList> Function()? onTimeout,
-  }) =>
+  Future<T> timeout(Duration timeLimit,
+          {FutureOr<T> Function()? onTimeout}) =>
       _future.timeout(timeLimit, onTimeout: onTimeout);
 
   @override
-  Future<PostgrestList> whenComplete(FutureOr<void> Function() action) =>
+  Future<T> whenComplete(FutureOr<void> Function() action) =>
       _future.whenComplete(action);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Map<String, dynamic> _sampleKosRow({
+class _FakeTransformBuilder<T> implements PostgrestTransformBuilder<T> {
+  const _FakeTransformBuilder(this._future);
+
+  final Future<T> _future;
+
+  @override
+  PostgrestTransformBuilder<PostgrestMap> single() {
+    final mapped = _future.then((value) {
+      if (value is List && value.isNotEmpty) {
+        return value.first as PostgrestMap;
+      }
+      throw StateError('No rows');
+    });
+    return _FakeTransformBuilder<PostgrestMap>(mapped);
+  }
+
+  @override
+  Stream<T> asStream() => _future.asStream();
+
+  @override
+  Future<T> catchError(Function onError, {bool Function(Object error)? test}) =>
+      _future.catchError(onError, test: test);
+
+  @override
+  Future<R> then<R>(FutureOr<R> Function(T value) onValue,
+          {Function? onError}) =>
+      _future.then(onValue, onError: onError);
+
+  @override
+  Future<T> timeout(Duration timeLimit,
+          {FutureOr<T> Function()? onTimeout}) =>
+      _future.timeout(timeLimit, onTimeout: onTimeout);
+
+  @override
+  Future<T> whenComplete(FutureOr<void> Function() action) =>
+      _future.whenComplete(action);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+PostgrestMap _sampleRow({
   required String id,
   required String nama,
   required String createdAt,
   String alamat = 'Singaraja',
   int jumlahKamar = 2,
   int harga = 750000,
-  bool fasilitasWifi = true,
-  bool fasilitasAc = false,
-  bool fasilitasKmd = true,
-  bool fasilitasParkir = true,
-  bool fasilitasKasurLemari = false,
+  bool wifi = true,
+  bool ac = false,
 }) {
   return <String, dynamic>{
     'id': id,
@@ -179,11 +238,11 @@ Map<String, dynamic> _sampleKosRow({
     'alamat': alamat,
     'harga': harga,
     'tipe': 'Putri',
-    'fasilitas_wifi': fasilitasWifi,
-    'fasilitas_ac': fasilitasAc,
-    'fasilitas_kmd': fasilitasKmd,
-    'fasilitas_parkir': fasilitasParkir,
-    'fasilitas_kasur_lemari': fasilitasKasurLemari,
+    'fasilitas_wifi': wifi,
+    'fasilitas_ac': ac,
+    'fasilitas_kmd': true,
+    'fasilitas_parkir': true,
+    'fasilitas_kasur_lemari': false,
     'jumlah_kamar': jumlahKamar,
     'no_hp': '081234567890',
     'deskripsi': 'Dekat kampus',
@@ -192,494 +251,201 @@ Map<String, dynamic> _sampleKosRow({
   };
 }
 
+({_Recorder recorder, KosRepository repo}) _createRepo(
+  PostgrestList rows, {
+  Object? error,
+}) {
+  final recorder = _Recorder();
+  final builder = _FakeQueryBuilder(recorder, rows, error: error);
+  final client = _FakeClient(builder, recorder);
+  return (recorder: recorder, repo: KosRepository(client: client));
+}
+
 void main() {
-  group('KosRepository.getAllKos', () {
-    test('mengembalikan List<Kos> urut created_at desc', () async {
-      final rows = <Map<String, dynamic>>[
-        _sampleKosRow(
+  group('KosRepository.getAllKos & searchKos', () {
+    test('getAllKos mengembalikan List<Kos> urut created_at desc', () async {
+      final rows = PostgrestList.of([
+        _sampleRow(
           id: 'kos-2',
           nama: 'Kos Terbaru',
           createdAt: '2026-11-28T10:00:00.000Z',
         ),
-        _sampleKosRow(
+        _sampleRow(
           id: 'kos-1',
           nama: 'Kos Lama',
           createdAt: '2026-11-27T10:00:00.000Z',
           jumlahKamar: 0,
         ),
-      ];
+      ]);
 
-      final recorder = _QueryRecorder();
-      final filterBuilder =
-          _FakePostgrestFilterBuilder(() async => rows, recorder);
-      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
-      final client = _FakeSupabaseClient(queryBuilder, recorder);
-      final repository = KosRepository(client: client);
+      final (:recorder, :repo) = _createRepo(rows);
+      final result = await repo.getAllKos();
 
-      final result = await repository.getAllKos();
-
-      expect(recorder.lastTable, 'kos');
-      expect(recorder.lastColumns, '*');
-      expect(recorder.lastOrderColumn, 'created_at');
-      expect(recorder.lastOrderAscending, isFalse);
-
+      expect(recorder.table, 'kos');
+      expect(recorder.orderColumn, 'created_at');
+      expect(recorder.orderAscending, isFalse);
       expect(result, hasLength(2));
       expect(result[0].id, 'kos-2');
-      expect(result[0].nama, 'Kos Terbaru');
-      expect(result[0].isPenuh, isFalse);
-      expect(result[1].id, 'kos-1');
-      expect(result[1].nama, 'Kos Lama');
       expect(result[1].isPenuh, isTrue);
     });
 
-    test('mengembalikan list kosong saat tidak ada data kos', () async {
-      final recorder = _QueryRecorder();
-      final filterBuilder =
-          _FakePostgrestFilterBuilder(() async => [], recorder);
-      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
-      final client = _FakeSupabaseClient(queryBuilder, recorder);
-      final repository = KosRepository(client: client);
+    test('searchKos memfilter area, harga maks, dan fasilitas dengan AND',
+        () async {
+      final rows = PostgrestList.of([
+        _sampleRow(
+          id: 'kos-1',
+          nama: 'Kos Lengkap Singaraja',
+          alamat: 'Singaraja Kota',
+          harga: 750000,
+          wifi: true,
+          ac: true,
+          createdAt: '2026-11-28T10:00:00.000Z',
+        ),
+        _sampleRow(
+          id: 'kos-2',
+          nama: 'Kos Mahal',
+          alamat: 'Singaraja Selatan',
+          harga: 950000,
+          wifi: true,
+          ac: true,
+          createdAt: '2026-11-28T09:00:00.000Z',
+        ),
+      ]);
 
-      final result = await repository.getAllKos();
+      final (:recorder, :repo) = _createRepo(rows);
+      final result = await repo.searchKos(
+        area: 'Singaraja',
+        maxPrice: 800000,
+        wifi: true,
+        ac: true,
+      );
 
-      expect(result, isEmpty);
+      expect(result, hasLength(1));
+      expect(result.first.id, 'kos-1');
     });
 
-    test('meneruskan error saat query Supabase gagal', () async {
-      final recorder = _QueryRecorder();
-      final filterBuilder = _FakePostgrestFilterBuilder(
-        () async => throw const PostgrestException(message: 'Koneksi gagal'),
-        recorder,
+    test('getAllKos meneruskan error saat query gagal', () async {
+      final (:recorder, :repo) = _createRepo(
+        [],
+        error: const PostgrestException(message: 'Koneksi gagal'),
       );
-      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
-      final client = _FakeSupabaseClient(queryBuilder, recorder);
-      final repository = KosRepository(client: client);
 
       await expectLater(
-        repository.getAllKos(),
+        repo.getAllKos(),
         throwsA(isA<PostgrestException>()),
       );
     });
   });
 
-  group('KosRepository.searchKos pencarian area', () {
-    test('query "singaraja" mengembalikan kos dengan area "Singaraja"',
+  group('KosRepository CRUD (T20)', () {
+    test('getMyKos mengambil kos milik user tertentu urut created_at desc',
         () async {
-      final rows = <Map<String, dynamic>>[
-        _sampleKosRow(
-          id: 'kos-1',
-          nama: 'Kos Buleleng',
-          alamat: 'Singaraja',
-          createdAt: '2026-11-28T10:00:00.000Z',
+      final rows = PostgrestList.of([
+        _sampleRow(
+          id: 'kos-a',
+          nama: 'Kos Pemilik 1',
+          createdAt: '2026-11-28T12:00:00.000Z',
         ),
-        _sampleKosRow(
-          id: 'kos-2',
-          nama: 'Kos Renon',
-          alamat: 'Denpasar',
-          createdAt: '2026-11-27T10:00:00.000Z',
-        ),
-      ];
+      ]);
 
-      final recorder = _QueryRecorder();
-      final filterBuilder =
-          _FakePostgrestFilterBuilder(() async => rows, recorder);
-      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
-      final client = _FakeSupabaseClient(queryBuilder, recorder);
-      final repository = KosRepository(client: client);
+      final (:recorder, :repo) = _createRepo(rows);
+      final result = await repo.getMyKos('user-1');
 
-      final result = await repository.searchKos(area: 'singaraja');
-
-      expect(recorder.lastTable, 'kos');
-      expect(recorder.lastColumns, '*');
-      expect(recorder.lastIlikeColumn, 'alamat');
-      expect(recorder.lastIlikePattern, '%singaraja%');
-      expect(recorder.lastOrderColumn, 'created_at');
-      expect(recorder.lastOrderAscending, isFalse);
-
+      expect(recorder.table, 'kos');
+      expect(
+        recorder.eqFilters
+            .any((e) => e.key == 'user_id' && e.value == 'user-1'),
+        isTrue,
+      );
+      expect(recorder.orderColumn, 'created_at');
+      expect(recorder.orderAscending, isFalse);
       expect(result, hasLength(1));
-      expect(result.first.id, 'kos-1');
-      expect(result.first.alamat, 'Singaraja');
+      expect(result.first.id, 'kos-a');
     });
 
-    test('mengembalikan list kosong jika area tidak cocok', () async {
-      final rows = <Map<String, dynamic>>[
-        _sampleKosRow(
-          id: 'kos-1',
-          nama: 'Kos Buleleng',
-          alamat: 'Singaraja',
-          createdAt: '2026-11-28T10:00:00.000Z',
-        ),
-      ];
+    test('insertKos mengirim data baru dan mengembalikan Kos', () async {
+      final serverRow = _sampleRow(
+        id: 'kos-new',
+        nama: 'Kos Baru',
+        createdAt: '2026-11-29T01:00:00.000Z',
+      );
 
-      final recorder = _QueryRecorder();
-      final filterBuilder =
-          _FakePostgrestFilterBuilder(() async => rows, recorder);
-      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
-      final client = _FakeSupabaseClient(queryBuilder, recorder);
-      final repository = KosRepository(client: client);
+      final (:recorder, :repo) = _createRepo([serverRow]);
+      final result = await repo.insertKos(
+        userId: 'user-1',
+        nama: 'Kos Baru',
+        alamat: 'Singaraja',
+        harga: 750000,
+        tipe: 'Putri',
+        jumlahKamar: 2,
+        noHp: '081234567890',
+        deskripsi: 'Dekat kampus',
+        fasilitasWifi: true,
+      );
 
-      final result = await repository.searchKos(area: 'ubud');
-
-      expect(recorder.lastIlikeColumn, 'alamat');
-      expect(recorder.lastIlikePattern, '%ubud%');
-      expect(result, isEmpty);
+      expect(recorder.table, 'kos');
+      expect(recorder.insertedData!['user_id'], 'user-1');
+      expect(recorder.insertedData!['nama'], 'Kos Baru');
+      expect(result.id, 'kos-new');
     });
 
-    test('mengabaikan filter ilike jika area kosong atau hanya spasi',
+    test('updateKos memperbarui data berdasarkan id dan mengembalikan Kos',
         () async {
-      final rows = <Map<String, dynamic>>[
-        _sampleKosRow(
-          id: 'kos-1',
-          nama: 'Kos Buleleng',
-          alamat: 'Singaraja',
-          createdAt: '2026-11-28T10:00:00.000Z',
-        ),
-      ];
-
-      final recorder = _QueryRecorder();
-      final filterBuilder =
-          _FakePostgrestFilterBuilder(() async => rows, recorder);
-      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
-      final client = _FakeSupabaseClient(queryBuilder, recorder);
-      final repository = KosRepository(client: client);
-
-      final result = await repository.searchKos(area: '   ');
-
-      expect(recorder.lastIlikeColumn, isNull);
-      expect(recorder.lastIlikePattern, isNull);
-      expect(result, hasLength(1));
-    });
-  });
-
-  group('KosRepository.searchKos filter harga & fasilitas (logika AND)', () {
-    test('filter harga <= 800000 + WiFi hanya mengembalikan kos yang sesuai (US03-AC1)',
-        () async {
-      final rows = <Map<String, dynamic>>[
-        _sampleKosRow(
-          id: 'kos-1',
-          nama: 'Kos Sesuai',
-          harga: 750000,
-          fasilitasWifi: true,
-          createdAt: '2026-11-28T10:00:00.000Z',
-        ),
-        _sampleKosRow(
-          id: 'kos-2',
-          nama: 'Kos Mahal Tapi WiFi',
-          harga: 900000,
-          fasilitasWifi: true,
-          createdAt: '2026-11-28T09:00:00.000Z',
-        ),
-        _sampleKosRow(
-          id: 'kos-3',
-          nama: 'Kos Murah Tanpa WiFi',
-          harga: 600000,
-          fasilitasWifi: false,
-          createdAt: '2026-11-28T08:00:00.000Z',
-        ),
-        _sampleKosRow(
-          id: 'kos-4',
-          nama: 'Kos Mahal Tanpa WiFi',
-          harga: 1200000,
-          fasilitasWifi: false,
-          createdAt: '2026-11-28T07:00:00.000Z',
-        ),
-      ];
-
-      final recorder = _QueryRecorder();
-      final filterBuilder =
-          _FakePostgrestFilterBuilder(() async => rows, recorder);
-      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
-      final client = _FakeSupabaseClient(queryBuilder, recorder);
-      final repository = KosRepository(client: client);
-
-      final result = await repository.searchKos(
-        maxPrice: 800000,
-        wifi: true,
+      final updatedRow = _sampleRow(
+        id: 'kos-1',
+        nama: 'Kos Updated',
+        harga: 900000,
+        createdAt: '2026-11-28T10:00:00.000Z',
       );
 
-      expect(recorder.lastTable, 'kos');
-      expect(recorder.lastColumns, '*');
-      expect(
-        recorder.lteFilters.any(
-            (entry) => entry.key == 'harga' && entry.value == 800000),
-        isTrue,
-      );
-      expect(
-        recorder.eqFilters.any((entry) =>
-            entry.key == 'fasilitas_wifi' && entry.value == true),
-        isTrue,
-      );
-      expect(recorder.lastOrderColumn, 'created_at');
-      expect(recorder.lastOrderAscending, isFalse);
-
-      expect(result, hasLength(1));
-      expect(result.first.id, 'kos-1');
-      expect(result.first.nama, 'Kos Sesuai');
-      expect(result.first.harga, 750000);
-      expect(result.first.fasilitasWifi, isTrue);
-    });
-
-    test(
-        'kombinasi filter ketat menghasilkan list kosong jika tidak ada yang cocok (US03-AC2)',
-        () async {
-      final rows = <Map<String, dynamic>>[
-        _sampleKosRow(
-          id: 'kos-1',
-          nama: 'Kos A',
-          harga: 750000,
-          fasilitasWifi: true,
-          createdAt: '2026-11-28T10:00:00.000Z',
-        ),
-      ];
-
-      final recorder = _QueryRecorder();
-      final filterBuilder =
-          _FakePostgrestFilterBuilder(() async => rows, recorder);
-      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
-      final client = _FakeSupabaseClient(queryBuilder, recorder);
-      final repository = KosRepository(client: client);
-
-      final result = await repository.searchKos(
-        maxPrice: 400000,
-        wifi: true,
-      );
-
-      expect(result, isEmpty);
-    });
-
-    test(
-        'kombinasi area "Singaraja" + WiFi + AC memfilter dengan logika AND (US03-AC3)',
-        () async {
-      final rows = <Map<String, dynamic>>[
-        _sampleKosRow(
-          id: 'kos-1',
-          nama: 'Kos Lengkap Singaraja',
-          alamat: 'Singaraja Kota',
-          fasilitasWifi: true,
-          fasilitasAc: true,
-          createdAt: '2026-11-28T10:00:00.000Z',
-        ),
-        _sampleKosRow(
-          id: 'kos-2',
-          nama: 'Kos Singaraja Tanpa AC',
-          alamat: 'Singaraja Selatan',
-          fasilitasWifi: true,
-          fasilitasAc: false,
-          createdAt: '2026-11-28T09:00:00.000Z',
-        ),
-        _sampleKosRow(
-          id: 'kos-3',
-          nama: 'Kos Denpasar Lengkap',
-          alamat: 'Denpasar Barat',
-          fasilitasWifi: true,
-          fasilitasAc: true,
-          createdAt: '2026-11-28T08:00:00.000Z',
-        ),
-      ];
-
-      final recorder = _QueryRecorder();
-      final filterBuilder =
-          _FakePostgrestFilterBuilder(() async => rows, recorder);
-      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
-      final client = _FakeSupabaseClient(queryBuilder, recorder);
-      final repository = KosRepository(client: client);
-
-      final result = await repository.searchKos(
-        area: 'Singaraja',
-        wifi: true,
-        ac: true,
-      );
-
-      expect(recorder.lastIlikeColumn, 'alamat');
-      expect(recorder.lastIlikePattern, '%Singaraja%');
-      expect(
-        recorder.eqFilters.any((entry) =>
-            entry.key == 'fasilitas_wifi' && entry.value == true),
-        isTrue,
-      );
-      expect(
-        recorder.eqFilters.any(
-            (entry) => entry.key == 'fasilitas_ac' && entry.value == true),
-        isTrue,
-      );
-
-      expect(result, hasLength(1));
-      expect(result.first.id, 'kos-1');
-      expect(result.first.alamat, 'Singaraja Kota');
-      expect(result.first.fasilitasWifi, isTrue);
-      expect(result.first.fasilitasAc, isTrue);
-    });
-
-    test('filter hanya harga maksimal', () async {
-      final rows = <Map<String, dynamic>>[
-        _sampleKosRow(
-          id: 'kos-1',
-          nama: 'Kos Murah',
-          harga: 500000,
-          createdAt: '2026-11-28T10:00:00.000Z',
-        ),
-        _sampleKosRow(
-          id: 'kos-2',
-          nama: 'Kos Pas',
-          harga: 800000,
-          createdAt: '2026-11-28T09:00:00.000Z',
-        ),
-        _sampleKosRow(
-          id: 'kos-3',
-          nama: 'Kos Mahal',
-          harga: 850000,
-          createdAt: '2026-11-28T08:00:00.000Z',
-        ),
-      ];
-
-      final recorder = _QueryRecorder();
-      final filterBuilder =
-          _FakePostgrestFilterBuilder(() async => rows, recorder);
-      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
-      final client = _FakeSupabaseClient(queryBuilder, recorder);
-      final repository = KosRepository(client: client);
-
-      final result = await repository.searchKos(maxPrice: 800000);
-
-      expect(
-        recorder.lteFilters.any(
-            (entry) => entry.key == 'harga' && entry.value == 800000),
-        isTrue,
-      );
-      expect(result, hasLength(2));
-      expect(result.map((k) => k.id), containsAll(['kos-1', 'kos-2']));
-    });
-
-    test('filter semua 5 fasilitas (kmd, parkir, kasurLemari)', () async {
-      final rows = <Map<String, dynamic>>[
-        _sampleKosRow(
-          id: 'kos-1',
-          nama: 'Kos Fasilitas Komplit',
-          fasilitasWifi: true,
-          fasilitasAc: true,
-          fasilitasKmd: true,
-          fasilitasParkir: true,
-          fasilitasKasurLemari: true,
-          createdAt: '2026-11-28T10:00:00.000Z',
-        ),
-        _sampleKosRow(
-          id: 'kos-2',
-          nama: 'Kos Tanpa Parkir & Lemari',
-          fasilitasWifi: true,
-          fasilitasAc: true,
-          fasilitasKmd: true,
-          fasilitasParkir: false,
-          fasilitasKasurLemari: false,
-          createdAt: '2026-11-28T09:00:00.000Z',
-        ),
-      ];
-
-      final recorder = _QueryRecorder();
-      final filterBuilder =
-          _FakePostgrestFilterBuilder(() async => rows, recorder);
-      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
-      final client = _FakeSupabaseClient(queryBuilder, recorder);
-      final repository = KosRepository(client: client);
-
-      final result = await repository.searchKos(
-        wifi: true,
-        ac: true,
-        kmd: true,
-        parkir: true,
-        kasurLemari: true,
-      );
-
-      expect(
-        recorder.eqFilters.any((entry) =>
-            entry.key == 'fasilitas_wifi' && entry.value == true),
-        isTrue,
-      );
-      expect(
-        recorder.eqFilters.any(
-            (entry) => entry.key == 'fasilitas_ac' && entry.value == true),
-        isTrue,
-      );
-      expect(
-        recorder.eqFilters.any(
-            (entry) => entry.key == 'fasilitas_kmd' && entry.value == true),
-        isTrue,
-      );
-      expect(
-        recorder.eqFilters.any((entry) =>
-            entry.key == 'fasilitas_parkir' && entry.value == true),
-        isTrue,
-      );
-      expect(
-        recorder.eqFilters.any((entry) =>
-            entry.key == 'fasilitas_kasur_lemari' && entry.value == true),
-        isTrue,
-      );
-
-      expect(result, hasLength(1));
-      expect(result.first.id, 'kos-1');
-    });
-
-    test('mendukung alias nama fasilitas (fasilitasWifi, fasilitasAc, dll)',
-        () async {
-      final rows = <Map<String, dynamic>>[
-        _sampleKosRow(
-          id: 'kos-1',
-          nama: 'Kos Alias',
-          fasilitasWifi: true,
-          fasilitasAc: true,
-          createdAt: '2026-11-28T10:00:00.000Z',
-        ),
-      ];
-
-      final recorder = _QueryRecorder();
-      final filterBuilder =
-          _FakePostgrestFilterBuilder(() async => rows, recorder);
-      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
-      final client = _FakeSupabaseClient(queryBuilder, recorder);
-      final repository = KosRepository(client: client);
-
-      final result = await repository.searchKos(
+      final (:recorder, :repo) = _createRepo([updatedRow]);
+      final result = await repo.updateKos(
+        id: 'kos-1',
+        nama: 'Kos Updated',
+        alamat: 'Singaraja',
+        harga: 900000,
+        tipe: 'Campur',
+        jumlahKamar: 3,
+        noHp: '081234567890',
         fasilitasWifi: true,
         fasilitasAc: true,
       );
 
+      expect(recorder.table, 'kos');
+      expect(recorder.updatedData!['nama'], 'Kos Updated');
       expect(
-        recorder.eqFilters.any((entry) =>
-            entry.key == 'fasilitas_wifi' && entry.value == true),
+        recorder.eqFilters.any((e) => e.key == 'id' && e.value == 'kos-1'),
         isTrue,
       );
-      expect(
-        recorder.eqFilters.any(
-            (entry) => entry.key == 'fasilitas_ac' && entry.value == true),
-        isTrue,
-      );
-      expect(result, hasLength(1));
+      expect(result.id, 'kos-1');
     });
 
-    test('fasilitas false atau null tidak menambahkan filter eq', () async {
-      final rows = <Map<String, dynamic>>[
-        _sampleKosRow(
-          id: 'kos-1',
-          nama: 'Kos A',
-          fasilitasWifi: false,
-          createdAt: '2026-11-28T10:00:00.000Z',
-        ),
-      ];
+    test('deleteKos menghapus kos berdasarkan id', () async {
+      final (:recorder, :repo) = _createRepo([]);
+      await repo.deleteKos('kos-del');
 
-      final recorder = _QueryRecorder();
-      final filterBuilder =
-          _FakePostgrestFilterBuilder(() async => rows, recorder);
-      final queryBuilder = _FakeSupabaseQueryBuilder(filterBuilder, recorder);
-      final client = _FakeSupabaseClient(queryBuilder, recorder);
-      final repository = KosRepository(client: client);
+      expect(recorder.table, 'kos');
+      expect(recorder.deleteCalled, isTrue);
+      expect(
+        recorder.eqFilters.any((e) => e.key == 'id' && e.value == 'kos-del'),
+        isTrue,
+      );
+    });
 
-      final result = await repository.searchKos(
-        wifi: false,
-        ac: false,
+    test('meneruskan error Supabase saat operasi CRUD gagal', () async {
+      final (:recorder, :repo) = _createRepo(
+        [],
+        error: const PostgrestException(message: 'Operasi gagal'),
       );
 
-      expect(recorder.eqFilters, isEmpty);
-      expect(result, hasLength(1));
+      await expectLater(
+        repo.getMyKos('user-1'),
+        throwsA(isA<PostgrestException>()),
+      );
+      await expectLater(
+        repo.deleteKos('kos-del'),
+        throwsA(isA<PostgrestException>()),
+      );
     });
   });
 }

@@ -26,6 +26,50 @@ class _FakeKosRepository implements KosRepository {
     bool? fasilitasKasurLemari,
   }) async =>
       const [];
+
+  @override
+  Future<List<Kos>> getMyKos(String userId) async => const [];
+
+  @override
+  Future<Kos> insertKos({
+    required String userId,
+    required String nama,
+    required String alamat,
+    required int harga,
+    required String tipe,
+    required int jumlahKamar,
+    required String noHp,
+    String? deskripsi,
+    bool fasilitasWifi = false,
+    bool fasilitasAc = false,
+    bool fasilitasKmd = false,
+    bool fasilitasParkir = false,
+    bool fasilitasKasurLemari = false,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<Kos> updateKos({
+    required String id,
+    required String nama,
+    required String alamat,
+    required int harga,
+    required String tipe,
+    required int jumlahKamar,
+    required String noHp,
+    String? deskripsi,
+    bool fasilitasWifi = false,
+    bool fasilitasAc = false,
+    bool fasilitasKmd = false,
+    bool fasilitasParkir = false,
+    bool fasilitasKasurLemari = false,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<void> deleteKos(String id) async {}
 }
 
 void main() {
@@ -158,16 +202,16 @@ void main() {
 
       expect(find.text('750000'), findsOneWidget);
 
-      final wifiCheckbox =
-          tester.widget<CheckboxListTile>(find.byKey(const Key('filterWifiCheckbox')));
+      final wifiCheckbox = tester.widget<CheckboxListTile>(
+          find.byKey(const Key('filterWifiCheckbox')));
       expect(wifiCheckbox.value, isTrue);
 
-      final acCheckbox =
-          tester.widget<CheckboxListTile>(find.byKey(const Key('filterAcCheckbox')));
+      final acCheckbox = tester.widget<CheckboxListTile>(
+          find.byKey(const Key('filterAcCheckbox')));
       expect(acCheckbox.value, isFalse);
 
-      final kmdCheckbox =
-          tester.widget<CheckboxListTile>(find.byKey(const Key('filterKmdCheckbox')));
+      final kmdCheckbox = tester.widget<CheckboxListTile>(
+          find.byKey(const Key('filterKmdCheckbox')));
       expect(kmdCheckbox.value, isTrue);
     });
   });

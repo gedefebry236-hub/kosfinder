@@ -100,6 +100,50 @@ class _FakeKosRepository implements KosRepository {
       return true;
     }).toList();
   }
+
+  @override
+  Future<List<Kos>> getMyKos(String userId) async => const [];
+
+  @override
+  Future<Kos> insertKos({
+    required String userId,
+    required String nama,
+    required String alamat,
+    required int harga,
+    required String tipe,
+    required int jumlahKamar,
+    required String noHp,
+    String? deskripsi,
+    bool fasilitasWifi = false,
+    bool fasilitasAc = false,
+    bool fasilitasKmd = false,
+    bool fasilitasParkir = false,
+    bool fasilitasKasurLemari = false,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<Kos> updateKos({
+    required String id,
+    required String nama,
+    required String alamat,
+    required int harga,
+    required String tipe,
+    required int jumlahKamar,
+    required String noHp,
+    String? deskripsi,
+    bool fasilitasWifi = false,
+    bool fasilitasAc = false,
+    bool fasilitasKmd = false,
+    bool fasilitasParkir = false,
+    bool fasilitasKasurLemari = false,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<void> deleteKos(String id) async {}
 }
 
 Kos _sampleKos({
@@ -150,7 +194,8 @@ Widget _buildTestApp(
 
 void main() {
   group('KosListScreen', () {
-    testWidgets('menampilkan loading lalu daftar kos sesuai AC1 dan privasi no HP',
+    testWidgets(
+        'menampilkan loading lalu daftar kos sesuai AC1 dan privasi no HP',
         (tester) async {
       final completer = Completer<List<Kos>>();
       final repository = _FakeKosRepository()
@@ -279,7 +324,8 @@ void main() {
       expect(tappedKos?.id, 'kos-1');
     });
 
-    testWidgets('pencarian area memfilter daftar kos secara case-insensitive (US02-AC1)',
+    testWidgets(
+        'pencarian area memfilter daftar kos secara case-insensitive (US02-AC1)',
         (tester) async {
       final repository = _FakeKosRepository()
         ..onGetAllKos = () async => [
@@ -323,7 +369,8 @@ void main() {
       expect(find.text('Kos Denpasar Asri'), findsOneWidget);
     });
 
-    testWidgets('pencarian area tidak ada hasil menampilkan "Kos tidak ditemukan" (US02-AC2)',
+    testWidgets(
+        'pencarian area tidak ada hasil menampilkan "Kos tidak ditemukan" (US02-AC2)',
         (tester) async {
       final repository = _FakeKosRepository()
         ..onGetAllKos = () async => [
@@ -496,7 +543,8 @@ void main() {
       expect(find.text('Kos Denpasar Lengkap'), findsNothing);
     });
 
-    testWidgets('tombol Reset pada filter menghapus filter dan memuat kembali semua data',
+    testWidgets(
+        'tombol Reset pada filter menghapus filter dan memuat kembali semua data',
         (tester) async {
       final repository = _FakeKosRepository()
         ..onGetAllKos = () async => [
