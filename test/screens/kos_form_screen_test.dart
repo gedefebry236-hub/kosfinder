@@ -269,6 +269,10 @@ class _FakeKosRepository implements KosRepository {
 
   @override
   Future<void> deleteKos(String id) => throw UnimplementedError();
+
+  @override
+  Future<Kos> updateJumlahKamar(String id, int jumlahKamar) =>
+      throw UnimplementedError();
 }
 
 User _createTestUser({

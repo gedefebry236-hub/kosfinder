@@ -55,6 +55,7 @@ class _FakeKosRepository implements KosRepository {
   })? onUpdateKos;
 
   Future<void> Function(String id)? onDeleteKos;
+  Future<Kos> Function(String id, int jumlahKamar)? onUpdateJumlahKamar;
 
   @override
   Future<List<Kos>> getAllKos() {
@@ -178,6 +179,13 @@ class _FakeKosRepository implements KosRepository {
     final handler = onDeleteKos;
     if (handler == null) return Future.value();
     return handler(id);
+  }
+
+  @override
+  Future<Kos> updateJumlahKamar(String id, int jumlahKamar) {
+    final handler = onUpdateJumlahKamar;
+    if (handler != null) return handler(id, jumlahKamar);
+    throw UnimplementedError();
   }
 }
 

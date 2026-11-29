@@ -163,4 +163,16 @@ class KosRepository {
   Future<void> deleteKos(String id) async {
     await _supabase.from('kos').delete().eq('id', id);
   }
+
+  /// Memperbarui jumlah kamar kos berdasarkan [id] (PRD §3 bonus).
+  Future<Kos> updateJumlahKamar(String id, int jumlahKamar) async {
+    final row = await _supabase
+        .from('kos')
+        .update(<String, dynamic>{'jumlah_kamar': jumlahKamar})
+        .eq('id', id)
+        .select()
+        .single();
+
+    return Kos.fromJson(row);
+  }
 }

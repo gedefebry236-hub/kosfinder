@@ -448,4 +448,60 @@ void main() {
       );
     });
   });
+
+  group('KosRepository.updateJumlahKamar (T26)', () {
+    test('updateJumlahKamar memperbarui jumlah kamar dan mengembalikan Kos',
+        () async {
+      final updatedRow = _sampleRow(
+        id: 'kos-1',
+        nama: 'Kos Updated',
+        jumlahKamar: 5,
+        createdAt: '2026-11-28T10:00:00.000Z',
+      );
+
+      final (:recorder, :repo) = _createRepo([updatedRow]);
+      final result = await repo.updateJumlahKamar('kos-1', 5);
+
+      expect(recorder.table, 'kos');
+      expect(recorder.updatedData!['jumlah_kamar'], 5);
+      expect(
+        recorder.eqFilters.any((e) => e.key == 'id' && e.value == 'kos-1'),
+        isTrue,
+      );
+      expect(recorder.selectCalled, isTrue);
+      expect(result.id, 'kos-1');
+      expect(result.jumlahKamar, 5);
+      expect(result.isPenuh, isFalse);
+    });
+
+    test('updateJumlahKamar dengan 0 menghasilkan kos dengan isPenuh true',
+        () async {
+      final updatedRow = _sampleRow(
+        id: 'kos-1',
+        nama: 'Kos Penuh',
+        jumlahKamar: 0,
+        createdAt: '2026-11-28T10:00:00.000Z',
+      );
+
+      final (:recorder, :repo) = _createRepo([updatedRow]);
+      final result = await repo.updateJumlahKamar('kos-1', 0);
+
+      expect(recorder.table, 'kos');
+      expect(recorder.updatedData!['jumlah_kamar'], 0);
+      expect(result.jumlahKamar, 0);
+      expect(result.isPenuh, isTrue);
+    });
+
+    test('updateJumlahKamar meneruskan error saat query gagal', () async {
+      final (:recorder, :repo) = _createRepo(
+        [],
+        error: const PostgrestException(message: 'Gagal update kamar'),
+      );
+
+      await expectLater(
+        repo.updateJumlahKamar('kos-1', 3),
+        throwsA(isA<PostgrestException>()),
+      );
+    });
+  });
 }

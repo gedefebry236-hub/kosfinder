@@ -157,6 +157,10 @@ class _FakeKosRepository implements KosRepository {
     bool fasilitasKasurLemari = false,
   }) =>
       throw UnimplementedError();
+
+  @override
+  Future<Kos> updateJumlahKamar(String id, int jumlahKamar) =>
+      throw UnimplementedError();
 }
 
 User _createTestUser({

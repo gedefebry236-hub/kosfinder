@@ -144,6 +144,11 @@ class _FakeKosRepository implements KosRepository {
 
   @override
   Future<void> deleteKos(String id) async {}
+
+  @override
+  Future<Kos> updateJumlahKamar(String id, int jumlahKamar) async {
+    throw UnimplementedError();
+  }
 }
 
 Kos _sampleKos({
