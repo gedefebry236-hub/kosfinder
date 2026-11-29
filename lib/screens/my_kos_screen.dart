@@ -17,6 +17,7 @@ class MyKosScreen extends StatefulWidget {
     this.onAboutTap,
     this.onAddTap,
     this.onEditTap,
+    this.onUpdateJumlahKamar,
   });
 
   /// Provider otentikasi opsional untuk pengujian atau dependency injection.
@@ -36,6 +37,9 @@ class MyKosScreen extends StatefulWidget {
 
   /// Callback opsional saat item kos ditekan untuk diubah. Default: navigasi ke `/kos-form`.
   final ValueChanged<Kos>? onEditTap;
+
+  /// Callback opsional saat jumlah kamar kos diubah secara cepat [T27].
+  final void Function(Kos kos, int newCount)? onUpdateJumlahKamar;
 
   @override
   State<MyKosScreen> createState() => _MyKosScreenState();
@@ -209,6 +213,97 @@ class _MyKosScreenState extends State<MyKosScreen> {
     }
   }
 
+  Future<void> _handleUpdateJumlahKamar(
+    BuildContext context,
+    MyKosProvider myKosProvider,
+    Kos kos,
+    int newCount,
+  ) async {
+    if (newCount < 0) return;
+    final onUpdate = widget.onUpdateJumlahKamar;
+    if (onUpdate != null) {
+      onUpdate(kos, newCount);
+      return;
+    }
+
+    final updated = await myKosProvider.updateJumlahKamar(kos.id, newCount);
+    if (!context.mounted) return;
+
+    if (updated == null && myKosProvider.hasError) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            myKosProvider.errorMessage ?? 'Gagal memperbarui jumlah kamar',
+          ),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
+  Future<void> _showEditJumlahKamarDialog(
+    BuildContext context,
+    MyKosProvider myKosProvider,
+    Kos kos,
+  ) async {
+    var inputText = kos.jumlahKamar.toString();
+    final formKey = GlobalKey<FormState>();
+
+    final newCount = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Ubah Jumlah Kamar'),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            key: const Key('kamarCountField'),
+            initialValue: inputText,
+            keyboardType: TextInputType.number,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'Jumlah Kamar Tersedia',
+              hintText: 'Contoh: 3',
+            ),
+            onChanged: (value) {
+              inputText = value;
+            },
+            validator: (value) {
+              if (value == null || value.trim().isEmpty) {
+                return 'Jumlah kamar wajib diisi';
+              }
+              final parsed = int.tryParse(value.trim());
+              if (parsed == null || parsed < 0) {
+                return 'Jumlah kamar harus berupa angka ≥ 0';
+              }
+              return null;
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('cancelKamarDialogButton'),
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            key: const Key('saveKamarDialogButton'),
+            onPressed: () {
+              if (formKey.currentState?.validate() == true) {
+                final val = int.parse(inputText.trim());
+                Navigator.of(dialogContext).pop(val);
+              }
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+
+    if (newCount != null && newCount != kos.jumlahKamar && context.mounted) {
+      await _handleUpdateJumlahKamar(context, myKosProvider, kos, newCount);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth =
@@ -345,6 +440,10 @@ class _MyKosScreenState extends State<MyKosScreen> {
             kos: kos,
             onTap: () => _handleEditKos(context, kos),
             onDelete: () => _handleDeleteKos(context, myKosProvider, kos),
+            onUpdateJumlahKamar: (newCount) =>
+                _handleUpdateJumlahKamar(context, myKosProvider, kos, newCount),
+            onEditJumlahKamarDialog: () =>
+                _showEditJumlahKamarDialog(context, myKosProvider, kos),
           );
         },
       ),
@@ -411,11 +510,15 @@ class _MyKosItemCard extends StatelessWidget {
     required this.kos,
     required this.onTap,
     required this.onDelete,
+    required this.onUpdateJumlahKamar,
+    required this.onEditJumlahKamarDialog,
   });
 
   final Kos kos;
   final VoidCallback onTap;
   final VoidCallback onDelete;
+  final ValueChanged<int> onUpdateJumlahKamar;
+  final VoidCallback onEditJumlahKamarDialog;
 
   @override
   Widget build(BuildContext context) {
@@ -537,6 +640,64 @@ class _MyKosItemCard extends StatelessWidget {
                     ),
                     tooltip: 'Hapus Kos',
                     onPressed: onDelete,
+                  ),
+                ],
+              ),
+              const Divider(height: 16),
+              Row(
+                children: [
+                  Icon(
+                    Icons.meeting_room_outlined,
+                    size: 18,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Ketersediaan Kamar:',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    key: Key('decrementKamarButton_${kos.id}'),
+                    icon: const Icon(Icons.remove),
+                    tooltip: 'Kurangi Kamar',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: kos.jumlahKamar > 0
+                        ? () => onUpdateJumlahKamar(kos.jumlahKamar - 1)
+                        : null,
+                  ),
+                  InkWell(
+                    key: Key('kamarCountButton_${kos.id}'),
+                    onTap: onEditJumlahKamarDialog,
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 36),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        '${kos.jumlahKamar}',
+                        key: Key('kamarCountText_${kos.id}'),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: Key('incrementKamarButton_${kos.id}'),
+                    icon: const Icon(Icons.add),
+                    tooltip: 'Tambah Kamar',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => onUpdateJumlahKamar(kos.jumlahKamar + 1),
                   ),
                 ],
               ),

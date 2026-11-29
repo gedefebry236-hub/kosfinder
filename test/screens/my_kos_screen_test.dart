@@ -158,9 +158,20 @@ class _FakeKosRepository implements KosRepository {
   }) =>
       throw UnimplementedError();
 
+  Future<Kos> Function(String id, int jumlahKamar)? onUpdateJumlahKamar;
+  bool updateJumlahKamarCalled = false;
+  String? lastUpdatedKamarId;
+  int? lastUpdatedJumlahKamar;
+
   @override
-  Future<Kos> updateJumlahKamar(String id, int jumlahKamar) =>
-      throw UnimplementedError();
+  Future<Kos> updateJumlahKamar(String id, int jumlahKamar) {
+    updateJumlahKamarCalled = true;
+    lastUpdatedKamarId = id;
+    lastUpdatedJumlahKamar = jumlahKamar;
+    final handler = onUpdateJumlahKamar;
+    if (handler != null) return handler(id, jumlahKamar);
+    throw UnimplementedError();
+  }
 }
 
 User _createTestUser({
@@ -772,6 +783,249 @@ void main() {
 
       expect(fetchAttempt, equals(2));
       expect(find.text('Kos Berhasil Dimuat'), findsOneWidget);
+    });
+  });
+
+  group('MyKosScreen - Update Cepat Ketersediaan Kamar [T27, PRD §3 bonus]', () {
+    late _FakeAuthRepository fakeAuthRepo;
+    late AuthProvider authProvider;
+    late _FakeKosRepository fakeKosRepo;
+    late MyKosProvider myKosProvider;
+
+    setUp(() {
+      fakeAuthRepo = _FakeAuthRepository(currentUser: _createTestUser());
+      authProvider = AuthProvider(repository: fakeAuthRepo);
+      fakeKosRepo = _FakeKosRepository();
+      myKosProvider = MyKosProvider(
+        repository: fakeKosRepo,
+        userId: 'user-owner-1',
+      );
+    });
+
+    tearDown(() {
+      fakeAuthRepo.dispose();
+      authProvider.dispose();
+      myKosProvider.dispose();
+    });
+
+    testWidgets(
+        'menampilkan kontrol update cepat jumlah kamar (tombol +, -, dan angka)',
+        (tester) async {
+      final kos = _createTestKos(id: 'kos-1', jumlahKamar: 3);
+      myKosProvider.setItems([kos]);
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          authProvider: authProvider,
+          myKosProvider: myKosProvider,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('decrementKamarButton_kos-1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('incrementKamarButton_kos-1')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('kamarCountText_kos-1')),
+        findsOneWidget,
+      );
+      expect(find.text('3'), findsOneWidget);
+      expect(find.text('3 kamar'), findsOneWidget);
+    });
+
+    testWidgets(
+        'tap tombol + menambah jumlah kamar dan memperbarui state serta tampilan',
+        (tester) async {
+      final kos = _createTestKos(id: 'kos-1', jumlahKamar: 3);
+      myKosProvider.setItems([kos]);
+
+      fakeKosRepo.onUpdateJumlahKamar = (id, jumlahKamar) async {
+        return _createTestKos(
+          id: id,
+          nama: kos.nama,
+          alamat: kos.alamat,
+          harga: kos.harga,
+          tipe: kos.tipe,
+          jumlahKamar: jumlahKamar,
+          noHp: kos.noHp,
+        );
+      };
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          authProvider: authProvider,
+          myKosProvider: myKosProvider,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('incrementKamarButton_kos-1')));
+      await tester.pumpAndSettle();
+
+      expect(fakeKosRepo.updateJumlahKamarCalled, isTrue);
+      expect(fakeKosRepo.lastUpdatedKamarId, 'kos-1');
+      expect(fakeKosRepo.lastUpdatedJumlahKamar, 4);
+
+      expect(find.text('4'), findsOneWidget);
+      expect(find.text('4 kamar'), findsOneWidget);
+    });
+
+    testWidgets(
+        'tap tombol - mengurangi jumlah kamar dan jika 0 memunculkan label Penuh',
+        (tester) async {
+      final kos = _createTestKos(id: 'kos-1', jumlahKamar: 1);
+      myKosProvider.setItems([kos]);
+
+      fakeKosRepo.onUpdateJumlahKamar = (id, jumlahKamar) async {
+        return _createTestKos(
+          id: id,
+          nama: kos.nama,
+          alamat: kos.alamat,
+          harga: kos.harga,
+          tipe: kos.tipe,
+          jumlahKamar: jumlahKamar,
+          noHp: kos.noHp,
+        );
+      };
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          authProvider: authProvider,
+          myKosProvider: myKosProvider,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Penuh'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('decrementKamarButton_kos-1')));
+      await tester.pumpAndSettle();
+
+      expect(fakeKosRepo.updateJumlahKamarCalled, isTrue);
+      expect(fakeKosRepo.lastUpdatedJumlahKamar, 0);
+
+      expect(find.text('0'), findsOneWidget);
+      expect(find.text('0 kamar'), findsOneWidget);
+      expect(find.text('Penuh'), findsOneWidget);
+    });
+
+    testWidgets('tombol - nonaktif saat jumlah kamar bernilai 0',
+        (tester) async {
+      final kos = _createTestKos(id: 'kos-1', jumlahKamar: 0);
+      myKosProvider.setItems([kos]);
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          authProvider: authProvider,
+          myKosProvider: myKosProvider,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final decButton = tester.widget<IconButton>(
+        find.byKey(const Key('decrementKamarButton_kos-1')),
+      );
+      expect(decButton.onPressed, isNull);
+    });
+
+    testWidgets(
+        'buka dialog ubah kamar, masukkan angka valid, dan simpan berhasil',
+        (tester) async {
+      final kos = _createTestKos(id: 'kos-1', jumlahKamar: 2);
+      myKosProvider.setItems([kos]);
+
+      fakeKosRepo.onUpdateJumlahKamar = (id, jumlahKamar) async {
+        return _createTestKos(
+          id: id,
+          nama: kos.nama,
+          alamat: kos.alamat,
+          harga: kos.harga,
+          tipe: kos.tipe,
+          jumlahKamar: jumlahKamar,
+          noHp: kos.noHp,
+        );
+      };
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          authProvider: authProvider,
+          myKosProvider: myKosProvider,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('kamarCountButton_kos-1')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ubah Jumlah Kamar'), findsOneWidget);
+      expect(find.byKey(const Key('kamarCountField')), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('kamarCountField')), '7');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('saveKamarDialogButton')));
+      await tester.pumpAndSettle();
+
+      expect(fakeKosRepo.updateJumlahKamarCalled, isTrue);
+      expect(fakeKosRepo.lastUpdatedJumlahKamar, 7);
+      expect(find.text('7'), findsOneWidget);
+      expect(find.text('7 kamar'), findsOneWidget);
+    });
+
+    testWidgets(
+        'buka dialog ubah kamar lalu tekan batal tidak memanggil update',
+        (tester) async {
+      final kos = _createTestKos(id: 'kos-1', jumlahKamar: 2);
+      myKosProvider.setItems([kos]);
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          authProvider: authProvider,
+          myKosProvider: myKosProvider,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('kamarCountButton_kos-1')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ubah Jumlah Kamar'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('cancelKamarDialogButton')));
+      await tester.pumpAndSettle();
+
+      expect(fakeKosRepo.updateJumlahKamarCalled, isFalse);
+      expect(find.text('2'), findsOneWidget);
+    });
+
+    testWidgets(
+        'menampilkan SnackBar error jika update jumlah kamar gagal',
+        (tester) async {
+      final kos = _createTestKos(id: 'kos-1', jumlahKamar: 2);
+      myKosProvider.setItems([kos]);
+
+      fakeKosRepo.onUpdateJumlahKamar = (id, jumlahKamar) async {
+        throw const PostgrestException(message: 'Akses ditolak ke server');
+      };
+
+      await tester.pumpWidget(
+        _buildTestApp(
+          authProvider: authProvider,
+          myKosProvider: myKosProvider,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('incrementKamarButton_kos-1')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Akses ditolak ke server'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
     });
   });
 }

@@ -730,4 +730,171 @@ void main() {
       expect(notified, isTrue);
     });
   });
+
+  group('MyKosProvider - Update Cepat Jumlah Kamar [T27, PRD §3 bonus]', () {
+    test('updateJumlahKamar berhasil memperbarui kamar dan state items',
+        () async {
+      final repo = _FakeKosRepository();
+      final kos1 = _createSampleKos(id: 'kos-1', jumlahKamar: 3);
+      final kos2 = _createSampleKos(id: 'kos-2', jumlahKamar: 1);
+
+      repo.onUpdateJumlahKamar = (id, jumlahKamar) async {
+        return _createSampleKos(id: id, jumlahKamar: jumlahKamar);
+      };
+
+      final provider = MyKosProvider(repository: repo, userId: 'user-1');
+      provider.setItems([kos1, kos2]);
+
+      var notified = false;
+      provider.addListener(() => notified = true);
+
+      final result = await provider.updateJumlahKamar('kos-1', 5);
+
+      expect(result, isNotNull);
+      expect(result!.jumlahKamar, 5);
+      expect(result.isPenuh, isFalse);
+      expect(provider.items.first.jumlahKamar, 5);
+      expect(provider.items.first.isPenuh, isFalse);
+      expect(provider.items[1].jumlahKamar, 1);
+      expect(provider.hasError, isFalse);
+      expect(provider.errorMessage, isNull);
+      expect(notified, isTrue);
+    });
+
+    test('updateJumlahKamar dengan 0 menghasilkan kos dengan isPenuh true',
+        () async {
+      final repo = _FakeKosRepository();
+      final kos1 = _createSampleKos(id: 'kos-1', jumlahKamar: 2);
+
+      repo.onUpdateJumlahKamar = (id, jumlahKamar) async {
+        return _createSampleKos(id: id, jumlahKamar: jumlahKamar);
+      };
+
+      final provider = MyKosProvider(repository: repo, userId: 'user-1');
+      provider.setItems([kos1]);
+
+      final result = await provider.updateJumlahKamar('kos-1', 0);
+
+      expect(result, isNotNull);
+      expect(result!.jumlahKamar, 0);
+      expect(result.isPenuh, isTrue);
+      expect(provider.items.first.jumlahKamar, 0);
+      expect(provider.items.first.isPenuh, isTrue);
+    });
+
+    test('updateJumlahKamar gagal jika jumlahKamar negatif (< 0)', () async {
+      final repo = _FakeKosRepository();
+      final kos1 = _createSampleKos(id: 'kos-1', jumlahKamar: 2);
+
+      final provider = MyKosProvider(repository: repo, userId: 'user-1');
+      provider.setItems([kos1]);
+
+      final result = await provider.updateJumlahKamar('kos-1', -1);
+
+      expect(result, isNull);
+      expect(provider.hasError, isTrue);
+      expect(provider.errorMessage, 'Jumlah kamar tidak boleh kurang dari 0.');
+      expect(provider.items.first.jumlahKamar, 2);
+    });
+
+    test(
+        'updateJumlahKamar gagal saat repository melempar PostgrestException',
+        () async {
+      final repo = _FakeKosRepository();
+      final kos1 = _createSampleKos(id: 'kos-1', jumlahKamar: 2);
+
+      repo.onUpdateJumlahKamar = (id, jumlahKamar) async {
+        throw const PostgrestException(
+            message: 'Gagal update kamar di database');
+      };
+
+      final provider = MyKosProvider(repository: repo, userId: 'user-1');
+      provider.setItems([kos1]);
+
+      final result = await provider.updateJumlahKamar('kos-1', 4);
+
+      expect(result, isNull);
+      expect(provider.hasError, isTrue);
+      expect(provider.errorMessage, 'Gagal update kamar di database');
+      expect(provider.items.first.jumlahKamar, 2);
+    });
+
+    test('updateKamar alias memanggil updateJumlahKamar dengan benar',
+        () async {
+      final repo = _FakeKosRepository();
+      final kos1 = _createSampleKos(id: 'kos-1', jumlahKamar: 2);
+
+      repo.onUpdateJumlahKamar = (id, jumlahKamar) async {
+        return _createSampleKos(id: id, jumlahKamar: jumlahKamar);
+      };
+
+      final provider = MyKosProvider(repository: repo, userId: 'user-1');
+      provider.setItems([kos1]);
+
+      final result = await provider.updateKamar('kos-1', 6);
+
+      expect(result, isNotNull);
+      expect(result!.jumlahKamar, 6);
+      expect(provider.items.first.jumlahKamar, 6);
+    });
+
+    test('incrementJumlahKamar menambah jumlah kamar sebesar 1', () async {
+      final repo = _FakeKosRepository();
+      final kos1 = _createSampleKos(id: 'kos-1', jumlahKamar: 3);
+
+      repo.onUpdateJumlahKamar = (id, jumlahKamar) async {
+        return _createSampleKos(id: id, jumlahKamar: jumlahKamar);
+      };
+
+      final provider = MyKosProvider(repository: repo, userId: 'user-1');
+      provider.setItems([kos1]);
+
+      final result = await provider.incrementJumlahKamar('kos-1');
+
+      expect(result, isNotNull);
+      expect(result!.jumlahKamar, 4);
+      expect(provider.items.first.jumlahKamar, 4);
+    });
+
+    test('decrementJumlahKamar mengurangi jumlah kamar sebesar 1', () async {
+      final repo = _FakeKosRepository();
+      final kos1 = _createSampleKos(id: 'kos-1', jumlahKamar: 3);
+
+      repo.onUpdateJumlahKamar = (id, jumlahKamar) async {
+        return _createSampleKos(id: id, jumlahKamar: jumlahKamar);
+      };
+
+      final provider = MyKosProvider(repository: repo, userId: 'user-1');
+      provider.setItems([kos1]);
+
+      final result = await provider.decrementJumlahKamar('kos-1');
+
+      expect(result, isNotNull);
+      expect(result!.jumlahKamar, 2);
+      expect(provider.items.first.jumlahKamar, 2);
+    });
+
+    test(
+        'decrementJumlahKamar saat kamar 0 tidak memanggil repository',
+        () async {
+      final repo = _FakeKosRepository();
+      final kos1 = _createSampleKos(id: 'kos-1', jumlahKamar: 0);
+
+      var repoCalled = false;
+      repo.onUpdateJumlahKamar = (id, jumlahKamar) async {
+        repoCalled = true;
+        return _createSampleKos(id: id, jumlahKamar: jumlahKamar);
+      };
+
+      final provider = MyKosProvider(repository: repo, userId: 'user-1');
+      provider.setItems([kos1]);
+
+      final result = await provider.decrementJumlahKamar('kos-1');
+
+      expect(result, isNotNull);
+      expect(result!.jumlahKamar, 0);
+      expect(repoCalled, isFalse);
+      expect(provider.items.first.jumlahKamar, 0);
+    });
+  });
 }

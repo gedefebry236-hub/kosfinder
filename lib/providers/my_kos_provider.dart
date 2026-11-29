@@ -330,6 +330,56 @@ class MyKosProvider extends ChangeNotifier {
   /// Alias untuk [deleteKos] untuk menghapus kos [US09].
   Future<bool> removeKos(String id) => deleteKos(id);
 
+  /// Memperbarui jumlah kamar kos berdasarkan [id] dan [jumlahKamar] [T26, T27, PRD §3 bonus].
+  ///
+  /// [jumlahKamar] harus berupa bilangan bulat tidak negatif (>= 0).
+  /// Mengembalikan objek [Kos] yang berhasil diperbarui, atau `null` jika gagal.
+  Future<Kos?> updateJumlahKamar(String id, int jumlahKamar) async {
+    if (jumlahKamar < 0) {
+      _errorMessage = 'Jumlah kamar tidak boleh kurang dari 0.';
+      notifyListeners();
+      return null;
+    }
+
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final updatedKos = await _repository.updateJumlahKamar(id, jumlahKamar);
+      _items =
+          _items.map((item) => item.id == id ? updatedKos : item).toList();
+      _errorMessage = null;
+      return updatedKos;
+    } catch (e) {
+      _errorMessage =
+          _extractErrorMessage(e, 'Gagal memperbarui jumlah kamar.');
+      return null;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Alias untuk [updateJumlahKamar].
+  Future<Kos?> updateKamar(String id, int jumlahKamar) =>
+      updateJumlahKamar(id, jumlahKamar);
+
+  /// Menambah jumlah kamar kos sebanyak 1 secara cepat [T27].
+  Future<Kos?> incrementJumlahKamar(String id) async {
+    final kos = findById(id);
+    if (kos == null) return null;
+    return updateJumlahKamar(id, kos.jumlahKamar + 1);
+  }
+
+  /// Mengurangi jumlah kamar kos sebanyak 1 secara cepat (minimal 0) [T27].
+  Future<Kos?> decrementJumlahKamar(String id) async {
+    final kos = findById(id);
+    if (kos == null) return null;
+    if (kos.jumlahKamar <= 0) return kos;
+    return updateJumlahKamar(id, kos.jumlahKamar - 1);
+  }
+
   /// Mencari kos di dalam daftar yang sedang dimuat berdasarkan [id].
   Kos? findById(String id) {
     try {
