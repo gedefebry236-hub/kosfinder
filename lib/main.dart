@@ -6,12 +6,15 @@ import 'core/config.dart';
 import 'models/kos.dart';
 import 'providers/auth_provider.dart';
 import 'providers/kos_list_provider.dart';
+import 'providers/my_kos_provider.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/kos_repository.dart';
 import 'screens/about_screen.dart';
 import 'screens/kos_detail_screen.dart';
+import 'screens/kos_form_screen.dart';
 import 'screens/kos_list_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/my_kos_screen.dart';
 import 'screens/register_screen.dart';
 
 Future<void> main() async {
@@ -31,6 +34,7 @@ class KosFinderApp extends StatefulWidget {
     this.kosRepository,
     this.authRepository,
     this.authProvider,
+    this.myKosProvider,
     this.initialRoute = '/',
     this.navigatorObservers,
   });
@@ -38,6 +42,7 @@ class KosFinderApp extends StatefulWidget {
   final KosRepository? kosRepository;
   final AuthRepository? authRepository;
   final AuthProvider? authProvider;
+  final MyKosProvider? myKosProvider;
   final String initialRoute;
   final List<NavigatorObserver>? navigatorObservers;
 
@@ -95,6 +100,17 @@ class _KosFinderAppState extends State<KosFinderApp> {
         ChangeNotifierProvider<AuthProvider>.value(
           value: _authProvider,
         ),
+        if (widget.myKosProvider != null)
+          ChangeNotifierProvider<MyKosProvider>.value(
+            value: widget.myKosProvider!,
+          )
+        else
+          ChangeNotifierProvider<MyKosProvider>(
+            create: (_) => MyKosProvider(
+              repository: widget.kosRepository,
+              userId: _authProvider.currentUser?.id,
+            ),
+          ),
       ],
       child: MaterialApp(
         title: 'KosFinder',
@@ -164,7 +180,22 @@ class _KosFinderAppState extends State<KosFinderApp> {
         return MaterialPageRoute<void>(
           settings: settings,
           builder: (_) => const _AuthGuard(
-            child: _MyKosPlaceholderScreen(),
+            child: MyKosScreen(),
+          ),
+        );
+      case '/kos-form':
+        if (!_authProvider.isAuthenticated) {
+          return MaterialPageRoute<void>(
+            settings: const RouteSettings(name: '/login'),
+            builder: (_) => const LoginScreen(),
+          );
+        }
+        final args = settings.arguments;
+        final kos = args is Kos ? args : null;
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => _AuthGuard(
+            child: KosFormScreen(kos: kos),
           ),
         );
       default:
@@ -201,23 +232,6 @@ class _AuthGuard extends StatelessWidget {
       );
     }
     return child;
-  }
-}
-
-/// Placeholder layar MyKos sebelum diimplementasikan penuh pada task T19.
-class _MyKosPlaceholderScreen extends StatelessWidget {
-  const _MyKosPlaceholderScreen();
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Kos Saya'),
-      ),
-      body: const Center(
-        child: Text('Daftar Kos Pemilik'),
-      ),
-    );
   }
 }
 

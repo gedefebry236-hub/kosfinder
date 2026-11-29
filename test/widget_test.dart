@@ -5,12 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kosfinder/main.dart';
 import 'package:kosfinder/models/kos.dart';
 import 'package:kosfinder/providers/auth_provider.dart';
+
 import 'package:kosfinder/repositories/auth_repository.dart';
 import 'package:kosfinder/repositories/kos_repository.dart';
 import 'package:kosfinder/screens/about_screen.dart';
 import 'package:kosfinder/screens/kos_detail_screen.dart';
+import 'package:kosfinder/screens/kos_form_screen.dart';
 import 'package:kosfinder/screens/kos_list_screen.dart';
 import 'package:kosfinder/screens/login_screen.dart';
+import 'package:kosfinder/screens/my_kos_screen.dart';
 import 'package:kosfinder/screens/register_screen.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -40,7 +43,7 @@ class _FakeKosRepository implements KosRepository {
       getAllKos();
 
   @override
-  Future<List<Kos>> getMyKos(String userId) async => const [];
+  Future<List<Kos>> getMyKos(String userId) async => items;
 
   @override
   Future<Kos> insertKos({
@@ -368,6 +371,148 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(LoginScreen), findsOneWidget);
+    });
+
+    testWidgets('rute "/kos-form" tanpa login diarahkan ke LoginScreen',
+        (tester) async {
+      final authRepo = _FakeAuthRepository();
+
+      await tester.pumpWidget(
+        KosFinderApp(
+          kosRepository: _FakeKosRepository(const []),
+          authRepository: authRepo,
+          initialRoute: '/kos-form',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.byType(KosFormScreen), findsNothing);
+    });
+
+    testWidgets(
+        'rute "/kos-form" dengan user terotentikasi menampilkan form tambah kos (mode add)',
+        (tester) async {
+      final authRepo = _FakeAuthRepository(currentUser: _sampleUser());
+
+      await tester.pumpWidget(
+        KosFinderApp(
+          kosRepository: _FakeKosRepository(const []),
+          authRepository: authRepo,
+          initialRoute: '/kos-form',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(KosFormScreen), findsOneWidget);
+      expect(find.text('Tambah Kos'), findsOneWidget);
+    });
+
+    testWidgets(
+        'transisi logout saat di layar "/kos-form" mengarahkan kembali ke LoginScreen',
+        (tester) async {
+      final authRepo = _FakeAuthRepository(currentUser: _sampleUser());
+      final authProvider = AuthProvider(repository: authRepo);
+
+      await tester.pumpWidget(
+        KosFinderApp(
+          kosRepository: _FakeKosRepository(const []),
+          authProvider: authProvider,
+          initialRoute: '/kos-form',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(KosFormScreen), findsOneWidget);
+      expect(find.text('Tambah Kos'), findsOneWidget);
+
+      await authProvider.signOut();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.byType(KosFormScreen), findsNothing);
+    });
+
+    testWidgets(
+        'navigasi dari MyKosScreen: tap tombol "+" membuka KosFormScreen mode tambah',
+        (tester) async {
+      final authRepo = _FakeAuthRepository(currentUser: _sampleUser());
+      final repository = _FakeKosRepository(const []);
+
+      await tester.pumpWidget(
+        KosFinderApp(
+          kosRepository: repository,
+          authRepository: authRepo,
+          initialRoute: '/my-kos',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MyKosScreen), findsOneWidget);
+      expect(find.byKey(const Key('addKosButton')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('addKosButton')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(KosFormScreen), findsOneWidget);
+      expect(find.text('Tambah Kos'), findsOneWidget);
+    });
+
+    testWidgets(
+        'navigasi dari MyKosScreen: tap item kos membuka KosFormScreen mode edit dengan data terisi',
+        (tester) async {
+      final kos = _sampleKos();
+      final authRepo = _FakeAuthRepository(currentUser: _sampleUser());
+      final repository = _FakeKosRepository([kos]);
+
+      await tester.pumpWidget(
+        KosFinderApp(
+          kosRepository: repository,
+          authRepository: authRepo,
+          initialRoute: '/my-kos',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MyKosScreen), findsOneWidget);
+      expect(find.text('Kos Mawar'), findsOneWidget);
+
+      // Tap item kos
+      await tester.tap(find.text('Kos Mawar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(KosFormScreen), findsOneWidget);
+      expect(find.text('Ubah Kos'), findsOneWidget);
+      expect(find.text('Kos Mawar'), findsOneWidget);
+      expect(find.text('Singaraja'), findsOneWidget);
+      expect(find.text('750000'), findsOneWidget);
+      expect(find.text('081234567890'), findsOneWidget);
+      expect(find.text('Dekat kampus'), findsOneWidget);
+    });
+
+    testWidgets(
+        'navigasi dari MyKosScreen: tap tombol edit pada item membuka KosFormScreen mode edit',
+        (tester) async {
+      final kos = _sampleKos();
+      final authRepo = _FakeAuthRepository(currentUser: _sampleUser());
+      final repository = _FakeKosRepository([kos]);
+
+      await tester.pumpWidget(
+        KosFinderApp(
+          kosRepository: repository,
+          authRepository: authRepo,
+          initialRoute: '/my-kos',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(Key('editKosButton_${kos.id}')), findsOneWidget);
+      await tester.tap(find.byKey(Key('editKosButton_${kos.id}')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(KosFormScreen), findsOneWidget);
+      expect(find.text('Ubah Kos'), findsOneWidget);
+      expect(find.text('Kos Mawar'), findsOneWidget);
     });
   });
 }

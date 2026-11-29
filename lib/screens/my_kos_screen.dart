@@ -133,22 +133,29 @@ class _MyKosScreenState extends State<MyKosScreen> {
     }
   }
 
-  void _handleAddKos(BuildContext context) {
+  Future<void> _handleAddKos(BuildContext context) async {
     final onAddTap = widget.onAddTap;
     if (onAddTap != null) {
       onAddTap();
       return;
     }
-    Navigator.of(context).pushNamed('/kos-form');
+    final result = await Navigator.of(context).pushNamed('/kos-form');
+    if (result != null && mounted) {
+      _refresh();
+    }
   }
 
-  void _handleEditKos(BuildContext context, Kos kos) {
+  Future<void> _handleEditKos(BuildContext context, Kos kos) async {
     final onEditTap = widget.onEditTap;
     if (onEditTap != null) {
       onEditTap(kos);
       return;
     }
-    Navigator.of(context).pushNamed('/kos-form', arguments: kos);
+    final result =
+        await Navigator.of(context).pushNamed('/kos-form', arguments: kos);
+    if (result != null && mounted) {
+      _refresh();
+    }
   }
 
   Future<void> _handleDeleteKos(
@@ -513,6 +520,15 @@ class _MyKosItemCard extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
+                  IconButton(
+                    key: Key('editKosButton_${kos.id}'),
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      color: colorScheme.primary,
+                    ),
+                    tooltip: 'Ubah Kos',
+                    onPressed: onTap,
+                  ),
                   IconButton(
                     key: Key('deleteKosButton_${kos.id}'),
                     icon: Icon(
