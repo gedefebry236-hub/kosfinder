@@ -1,17 +1,15 @@
-# kosfinder
+# KosFinder
 
-A new Flutter project.
+Aplikasi pencarian dan pengelolaan informasi kos di area Singaraja berbasis Flutter dan Supabase.
 
-## Getting Started
+- **Nama:** Gede Febri Andrian
+- **NIM:** 2415051009
 
-This project is a starting point for a Flutter application.
+## Cara menjalankan
 
-A few resources to get you started if this is your first Flutter project:
+Jalankan aplikasi dengan menyertakan `SUPABASE_URL` dan `SUPABASE_ANON_KEY` milik Anda melalui `--dart-define`:
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+flutter run \
+  --dart-define=SUPABASE_URL=[https://contoh-project-anda.supabase.co](https://contoh-project-anda.supabase.co) \
+  --dart-define=SUPABASE_ANON_KEY=contoh_anon_key_supabase_anda
