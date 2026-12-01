@@ -76,7 +76,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
-  void _handleLogin(BuildContext context) {
+  void _handleLogin(BuildContext context, AuthProvider authProvider) {
+    authProvider.clearError();
     final onLoginTap = widget.onLoginTap;
     if (onLoginTap != null) {
       onLoginTap();
@@ -276,7 +277,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         key: const Key('loginButton'),
                         onPressed: isLoading
                             ? null
-                            : () => _handleLogin(context),
+                            : () => _handleLogin(context, authProvider),
                         child: const Text('Login'),
                       ),
                     ],

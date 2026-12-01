@@ -53,6 +53,34 @@ class MyKosProvider extends ChangeNotifier {
     _userId = userId;
   }
 
+  /// Menyelaraskan [userId] dengan status autentikasi saat ini.
+  ///
+  /// Jika [userId] berubah (mis. saat logout atau login akun pemilik baru),
+  /// daftar kos dan pesan error di-reset. Jika [userId] baru tidak kosong,
+  /// daftar kos akan otomatis di-fetch ulang.
+  void syncUserId(String? userId) {
+    final normalized = (userId != null && userId.isEmpty) ? null : userId;
+    final currentNormalized =
+        (_userId != null && _userId!.isEmpty) ? null : _userId;
+    if (currentNormalized == normalized) {
+      return;
+    }
+
+    _userId = normalized;
+    _items = const [];
+    _errorMessage = null;
+
+    if (normalized != null) {
+      Future.microtask(() {
+        if (_userId == normalized) {
+          fetchMyKos(normalized);
+        }
+      });
+    } else {
+      Future.microtask(notifyListeners);
+    }
+  }
+
   /// Mengatur daftar kos secara manual (berguna untuk pengujian atau seeding state).
   void setItems(List<Kos> items) {
     _items = List<Kos>.from(items);

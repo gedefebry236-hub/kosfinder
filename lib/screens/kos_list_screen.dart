@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 import '../models/kos.dart';
 import '../providers/kos_list_provider.dart';
 import '../widgets/filter_bottom_sheet.dart';
+import '../providers/auth_provider.dart';
 import '../widgets/kos_card.dart';
+
 
 /// Halaman utama pencari yang menampilkan daftar semua kos tersedia,
 /// mendukung pencarian area dan filter harga & fasilitas.
@@ -87,9 +89,34 @@ class _KosListScreenState extends State<KosListScreen> {
         provider.kasurLemari == true;
   }
 
+  AuthProvider? _tryGetAuthProvider(BuildContext context) {
+    try {
+      return context.watch<AuthProvider>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _handleLogout(
+    BuildContext context,
+    AuthProvider authProvider,
+  ) async {
+    await authProvider.signOut();
+    if (!context.mounted) return;
+    if (authProvider.hasError) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(authProvider.errorMessage ?? 'Gagal keluar akun'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<KosListProvider>();
+    final authProvider = _tryGetAuthProvider(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -104,6 +131,29 @@ class _KosListScreenState extends State<KosListScreen> {
             tooltip: 'Filter',
             onPressed: _openFilter,
           ),
+          if (authProvider == null || !authProvider.isAuthenticated) ...[
+            IconButton(
+              key: const Key('loginButton'),
+              icon: const Icon(Icons.login),
+              tooltip: 'Login / Register',
+              onPressed: () => Navigator.of(context).pushNamed('/login'),
+            ),
+          ] else ...[
+            IconButton(
+              key: const Key('myKosButton'),
+              icon: const Icon(Icons.home_filled),
+              tooltip: 'Kelola Kos',
+              onPressed: () => Navigator.of(context).pushNamed('/my-kos'),
+            ),
+            IconButton(
+              key: const Key('logoutButton'),
+              icon: const Icon(Icons.logout),
+              tooltip: 'Logout',
+              onPressed: authProvider.isLoading
+                  ? null
+                  : () => _handleLogout(context, authProvider),
+            ),
+          ],
         ],
       ),
       body: Column(

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../models/kos.dart';
 import '../providers/auth_provider.dart';
+import '../providers/kos_list_provider.dart';
 import '../providers/my_kos_provider.dart';
 
 /// Halaman form untuk menambah [US07] atau mengubah [US08] data kos milik pemilik.
@@ -141,6 +142,14 @@ class _KosFormScreenState extends State<KosFormScreen> {
     }
   }
 
+  KosListProvider? _tryGetKosListProvider(BuildContext context) {
+    try {
+      return Provider.of<KosListProvider>(context, listen: false);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _handleSave() async {
     FocusScope.of(context).unfocus();
 
@@ -212,6 +221,7 @@ class _KosFormScreenState extends State<KosFormScreen> {
       if (!mounted) return;
 
       if (savedKos != null) {
+        _tryGetKosListProvider(context)?.refresh();
         final successMsg = isEditMode
             ? 'Data kos berhasil diperbarui'
             : 'Kos baru berhasil disimpan';

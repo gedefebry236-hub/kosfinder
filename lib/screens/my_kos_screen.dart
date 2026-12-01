@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/kos.dart';
 import '../providers/auth_provider.dart';
+import '../providers/kos_list_provider.dart';
 import '../providers/my_kos_provider.dart';
 
 /// Halaman kelola kos milik pemilik (menampilkan daftar kos milik pemilik,
@@ -61,11 +62,12 @@ class _MyKosScreenState extends State<MyKosScreen> {
     if (myKos == null) return;
 
     final userId = auth?.currentUser?.id ?? myKos.userId;
-    if (userId != null &&
-        userId.isNotEmpty &&
-        myKos.items.isEmpty &&
-        !myKos.isLoading) {
-      myKos.fetchMyKos(userId);
+    if (userId != null && userId.isNotEmpty) {
+      if (myKos.userId != userId) {
+        myKos.syncUserId(userId);
+      } else if (myKos.items.isEmpty && !myKos.isLoading) {
+        myKos.fetchMyKos(userId);
+      }
     }
   }
 
@@ -84,6 +86,14 @@ class _MyKosScreenState extends State<MyKosScreen> {
     if (widget.myKosProvider != null) return widget.myKosProvider;
     try {
       return Provider.of<MyKosProvider>(context, listen: listen);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  KosListProvider? _tryGetKosListProvider(BuildContext context) {
+    try {
+      return Provider.of<KosListProvider>(context, listen: false);
     } catch (_) {
       return null;
     }
@@ -198,6 +208,7 @@ class _MyKosScreenState extends State<MyKosScreen> {
     if (!context.mounted) return;
 
     if (success) {
+      _tryGetKosListProvider(context)?.refresh();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Kos "${kos.nama}" berhasil dihapus'),
@@ -229,7 +240,9 @@ class _MyKosScreenState extends State<MyKosScreen> {
     final updated = await myKosProvider.updateJumlahKamar(kos.id, newCount);
     if (!context.mounted) return;
 
-    if (updated == null && myKosProvider.hasError) {
+    if (updated != null) {
+      _tryGetKosListProvider(context)?.refresh();
+    } else if (myKosProvider.hasError) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(

@@ -105,11 +105,20 @@ class _KosFinderAppState extends State<KosFinderApp> {
             value: widget.myKosProvider!,
           )
         else
-          ChangeNotifierProvider<MyKosProvider>(
+          ChangeNotifierProxyProvider<AuthProvider, MyKosProvider>(
             create: (_) => MyKosProvider(
               repository: widget.kosRepository,
               userId: _authProvider.currentUser?.id,
             ),
+            update: (_, auth, myKos) {
+              final provider = myKos ??
+                  MyKosProvider(
+                    repository: widget.kosRepository,
+                    userId: auth.currentUser?.id,
+                  );
+              provider.syncUserId(auth.currentUser?.id);
+              return provider;
+            },
           ),
       ],
       child: MaterialApp(
